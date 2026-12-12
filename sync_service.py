@@ -70,6 +70,8 @@ def synchronize(config):
         policy = json.loads(policy_read('policy/policy.json'))
         private = decrypt_bytes(vault_read('private.json.age'), config['identity'], config['age'])
         devices = validate_devices(decrypt_bytes(vault_read('devices.json.age'), config['identity'], config['age'])['devices'])
+        # Revocations must not wait for the airport or configuration build to succeed.
+        atomic_write(runtime / 'authorized-devices.json', json.dumps(devices).encode())
         refreshed = refresh_sources(private, require_userinfo=True)
         manifest = publish(refreshed, runtime, Path(config['core']), 'stable',
             config['core_data'], policy=policy, devices=devices,

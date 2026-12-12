@@ -16,7 +16,7 @@ PrivateTmp=true
 ProtectHome=true
 ProtectSystem=strict
 ReadOnlyPaths=/var/lib/proxy-policy/runtime
-InaccessiblePaths=/etc/proxy-policy /var/lib/proxy-policy/repos
+InaccessiblePaths=/etc/proxy-policy /var/lib/proxy-policy/repos -/etc/proxy-policy-admin -/var/lib/proxy-policy-admin
 RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
 
 [Install]

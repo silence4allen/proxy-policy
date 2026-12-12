@@ -1,0 +1,37 @@
+{
+	default_sni PUBLIC_IP
+	admin 127.0.0.1:2020
+	log default {
+		exclude http.log.error
+		format filter {
+			wrap json
+			fields {
+				request delete
+				uri delete
+				url delete
+				error regexp /s/[A-Za-z0-9_-]+/ /s/[REDACTED]/
+				msg regexp /s/[A-Za-z0-9_-]+/ /s/[REDACTED]/
+			}
+		}
+	}
+}
+
+https://PUBLIC_IP {
+	tls {
+		issuer acme {
+			dir https://acme-v02.api.letsencrypt.org/directory
+			profile shortlived
+		}
+	}
+	@management path /admin /admin/*
+	handle @management {
+		reverse_proxy 127.0.0.1:8789
+	}
+	@subscription path /s/*
+	handle @subscription {
+		reverse_proxy 127.0.0.1:8788
+	}
+	handle {
+		respond "Not found" 404
+	}
+}

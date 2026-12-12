@@ -326,6 +326,9 @@ def handler(runtime, devices=None):
                     self.send_error(404)
                     return
                 table = manifest.get('devices', devices or [])
+                authorization = runtime / 'authorized-devices.json'
+                if authorization.exists():
+                    table = validate_devices(json.loads(authorization.read_text()))
                 digest = hashlib.sha256(token.encode()).hexdigest()
                 device = next((d for d in table if hmac.compare_digest(d['token_sha256'], digest)), None)
                 if (not device or channel != device.get('channel', 'stable') or

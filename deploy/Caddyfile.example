@@ -1,4 +1,18 @@
-# Replace hostname. Run Python service on host loopback only. No access log.
+# HTTPS hostname example. Access logging remains disabled.
+{
+    log default {
+        format filter {
+            wrap json
+            fields {
+                request delete
+                uri delete
+                url delete
+                error regexp /s/[A-Za-z0-9_-]+/ /s/[REDACTED]/
+                msg regexp /s/[A-Za-z0-9_-]+/ /s/[REDACTED]/
+            }
+        }
+    }
+}
 subscriptions.example.invalid {
     reverse_proxy 127.0.0.1:8788
 }

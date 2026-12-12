@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>我的订阅管理</title><link rel="stylesheet" href="/admin/style.css"><script src="/admin/app.js" defer></script></head>
+<body><main><header><div><p class="eyebrow">个人订阅服务</p><h1>我的订阅管理</h1></div><button id="logout" hidden>退出登录</button></header>
+<p id="notice" role="status" aria-live="polite">正在检查登录状态…</p>
+<section id="login" hidden><h2>管理员登录</h2><p>设备订阅地址不能用于登录管理页。</p><form id="login-form"><label>账号<input name="username" autocomplete="username" value="admin" required></label><label>管理密码<input name="password" type="password" autocomplete="current-password" required></label><button class="primary" type="submit">登录</button></form></section>
+<div id="panel" hidden><section><div class="section-head"><h2>套餐与同步</h2><div><button id="refresh">刷新页面数据</button> <button id="sync" class="primary">立即同步</button></div></div><div id="summary" class="summary"></div><p class="muted">用量来自机场订阅，按同步时间更新；重置日期未由机场提供，暂不显示。客户端仍需各自刷新订阅。</p></section>
+<section><h2>设备专用订阅</h2><p>复制地址或展示二维码即可导入。轮换会立即撤销旧地址；目标设备需要手动替换一次新地址，其他设备不受影响。</p><div id="devices"></div></section>
+<section><h2>新增设备</h2><form id="add-form" class="row"><label>设备名称<input name="label" maxlength="40" placeholder="例如 iPad" required></label><label>配置类型<select name="platform"><option value="ios">iPhone / iPad</option><option value="android">Android</option><option value="macos">Mac</option><option value="windows">Windows</option><option value="openclash">OpenClash</option></select></label><button type="submit">新增独立地址</button></form><p class="muted">新增设备不会使已有地址失效。</p></section>
+<section><h2>更新主机场订阅</h2><p>白月光重置订阅链接或换机场时在此更新。设备专用地址保持不变。新机场的 AI 节点仍需实际验证后才能发布。</p><form id="airport-form"><label>新的机场 HTTPS 订阅地址<input name="url" type="password" autocomplete="off" spellcheck="false" placeholder="https://…" required></label><button type="submit">加密保存</button></form><p class="muted">保存后点击“立即同步”，并确认状态成功；失败时保留上一版配置。原始机场地址不会回显。</p></section>
+<footer>管理登录一小时后过期。订阅地址和二维码等同凭据，请勿公开分享。管理页不会自动操作任何客户端。</footer></div>
+<dialog id="qr-dialog"><div class="section-head"><h2 id="qr-title">导入订阅</h2><button id="qr-close">关闭</button></div><img id="qr-image" alt="设备专用订阅二维码"><p>在代理客户端中扫描，或复制设备地址导入。</p></dialog>
+</main></body></html>

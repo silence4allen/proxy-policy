@@ -4,6 +4,8 @@
 
 本项目支持五种配置：Windows、macOS、OpenClash、Android、iOS。自动订阅服务、逐设备令牌、流量与到期信息转发的部署方式见 [自动同步服务运维](deploy/OPERATIONS.md)。本项目不自动切换现有客户端、路由器、网关或 DNS；语法检查不代表出口或流媒体解锁验收。
 
+管理页位于服务主机 `/admin`，支持复制、二维码、逐设备立即轮换、新增设备、更新机场地址和立即同步。管理页与设备订阅鉴权分离，详见 [管理页说明](deploy/ADMIN.md)。
+
 ## 安装与无服务器生成
 
 需要 Python 3.12+、[age 1.4+](https://github.com/FiloSottile/age/releases)、适合本机架构的 [Mihomo](https://github.com/MetaCubeX/mihomo/releases)。解密密钥在 GitHub 外保存。不要在仓库目录生成明文配置。

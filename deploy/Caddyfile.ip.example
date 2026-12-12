@@ -3,6 +3,16 @@
     admin 127.0.0.1:2020
     log default {
         exclude http.log.error
+        format filter {
+            wrap json
+            fields {
+                request delete
+                uri delete
+                url delete
+                error regexp /s/[A-Za-z0-9_-]+/ /s/[REDACTED]/
+                msg regexp /s/[A-Za-z0-9_-]+/ /s/[REDACTED]/
+            }
+        }
     }
 }
 

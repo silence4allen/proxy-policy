@@ -1,0 +1,55 @@
+# 管理页
+
+管理入口为同一 HTTPS 主机的 `/admin`。使用独立管理密码，设备订阅令牌不能登录。密码采用随机 salt 的 scrypt 哈希保存；登录 cookie 为 Secure、HttpOnly、SameSite=Strict，一小时过期，服务重启也会清除登录会话。写操作校验 Origin 和 CSRF，登录有失败速率限制。
+
+## 日常操作
+
+- 复制地址：读取当前 GitHub 加密记录，显示每台设备的最新独立 URL。
+- 二维码：仅登录后在服务器本地生成 SVG，不发送给在线二维码网站。
+- 轮换地址：二次确认后生成新令牌，加密提交私密仓库，再立即切换服务器授权表。旧地址返回拒绝，其他设备地址不变。需要在目标客户端粘贴一次新地址；不会自动远程修改客户端。
+- 新增设备：创建独立地址，不改变已有地址。
+- 更新主机场地址：在内存中修改后重新加密提交，不回显旧机场 URL。保存后点击立即同步，或者等每小时任务。
+- 立即同步：复用现有节点获取、AI 验证和五平台检查流程。更换机场后若没有有效 AI 验证，保留上一版配置并显示同步失败；管理页不会盲目信任新节点的地区标签。
+
+**撤销旧订阅 URL 只阻止继续下载配置，已经下载的节点凭据和正在使用的缓存不会远程失效。** 如果实际节点凭据已被窃取，需要在机场端处理。
+
+## 加密与权限
+
+面板只使用私密仓库独立的写入 deploy key；同步任务仍使用原来的只读 keys，规则仓库不增加写权限。不在服务器保存整个 GitHub 账号 token。
+
+Git 修改仅写入三个 `.json.age` 密文，明文仅在内存处理。公钥接收者列表从仓库读取，保留本机恢复能力。用普通 fast-forward push 防止覆盖外部并发修改。提交成功后写入 `runtime/authorized-devices.json`（仅设备 ID、平台及 token SHA-256），订阅 endpoint 每次请求读取该授权表。同步 worker 也在获取机场节点前更新授权表，因此机场故障不会阻止已经获取到的撤销记录生效。
+
+管理操作和定时同步共用文件锁，避免一边轮换一边被旧授权覆盖。如果有同步正在运行，页面会提示稍后重试。Git 保存失败时不撤销旧地址。
+
+管理员密码 hash 和写入 key 放在 `/etc/proxy-policy-admin`，目录 0700、文件 0600；临时 Git index 只保存对象 ID，不包含明文配置。面板监听 `127.0.0.1:8789`，不开放这个端口到公网；Caddy 仅将 `/admin` 与 `/admin/*` 转到它。订阅 endpoint 的 systemd 命名空间禁止访问管理密钥目录和面板 Git 缓存。
+
+页面、API 和二维码均禁止缓存；不加载第三方脚本、统计或二维码服务，响应设置 no-referrer 与防 iframe 策略。Caddy 全局日志删除 request、uri、url 字段，并对 msg/error 中的订阅路径掩码，覆盖普通访问日志之外的反代警告。路由器自身的 OpenClash 下载日志是另一个来源，管理页不会修改它。
+
+## 部署位置
+
+- 程序：`/opt/proxy-policy/admin_service.py`、`web/admin.html`、`web/admin.js`、`web/admin.css`。
+- systemd：`deploy/proxy-policy-admin.service`；使用已有 `proxy-policy` 用户。
+- 配置：`/etc/proxy-policy-admin/panel.json`。
+- 管理密码 hash：`/etc/proxy-policy-admin/credentials.json`，由 `admin_service.new_credentials` 生成，不提交 Git。
+- Git 缓存：`/var/lib/proxy-policy-admin/vault.git`，只存密文和公钥。
+- HTTPS 示例：`deploy/Caddyfile.admin.example`。
+
+安装管理页前先备份旧代码、Caddy 配置和服务文件。安装 requirements、复制程序和 web 目录（目录权限 0755，静态文件 0644，不含秘密），创建权限 0700 的管理配置及状态目录，现场生成专用 vault write deploy key，只把其 `.pub` 登记到私密仓库并授予写入。规则仓库无需新增权限。
+
+`panel.json` 的字段为：base_url、state、panel_state、vault_url、write_ssh_key、known_hosts、identity、age、credentials、sync_config；分别指向既有 HTTPS 主址、状态目录、独立管理状态、私密 GitHub SSH URL、专用写 key、已校验的 GitHub host key、服务器 age 身份、age 二进制、密码 hash 文件和原同步配置。使用只读 root-owned 程序目录，管理用户仅可写两个状态目录。
+
+运行 17 项合成数据测试，验证 Caddy 配置后再 reload。首次部署只读取和复制已有地址，不自动轮换生产设备。应以合成数据验证旧地址拒绝和新地址可用；真实 Git 写入可只更新不影响地址的加密管理元数据，以确认写权限。
+
+## 本机地址清单
+
+面板启用后，以页面为最新来源。部署时生成的本机 `client-subscriptions.txt` 是初始快照，不会在远程操作后自动更新。原“查看专用订阅地址”脚本应改为打开管理页，避免复制过期地址。
+
+如果需要无服务器本地生成最新配置，先在本机 `git pull --ff-only` 更新加密仓库，再运行原本地脚本；网络不可用时仍可用已有快照。管理员登录信息放在本机受限目录 `%LOCALAPPDATA%/CodexProxyPolicy/management-login.txt`，不放进仓库。
+
+## 回退与恢复
+
+停用管理页：停止 `proxy-policy-admin`，从 Caddy 移除管理路由后 reload；不影响设备订阅 endpoint 或已发布配置。管理页重启会清除会话，但不会轮换任何设备地址。
+
+回退代码前保留最新授权表，避免旧订阅令牌重新生效。已撤销令牌不应通过旧版本 manifest 回滚重新授权。若怀疑写 key 失窃，先撤销对应 GitHub deploy key 并停止面板；同步只读 keys 可保留。
+
+迁移时独立加密备份管理配置和 write key，或在新机重新生成后登记公钥。主 age 密钥和管理密码都不提交 GitHub。管理密码需要恢复或重设时由服务器管理员通过命令行生成新 hash 并重启面板；当前没有自动邮件找回。

@@ -1,0 +1,356 @@
+"""Authenticated owner panel. No request bodies, tokens or URLs are logged."""
+import argparse
+import contextlib
+import hashlib
+import hmac
+from http.cookies import SimpleCookie
+import http.server
+import io
+import json
+import os
+from pathlib import Path
+import re
+import secrets
+import subprocess
+import tempfile
+import threading
+import time
+import urllib.parse
+from proxy_policy import atomic_write, decrypt_bytes, validate_devices
+from sync_service import git_snapshot, synchronize
+
+COOKIE = '__Host-policy-admin'
+FILES = ('private.json.age', 'devices.json.age', 'client-links.json.age')
+PLATFORMS = {'windows', 'macos', 'openclash', 'android', 'ios'}
+
+
+def password_hash(password, salt):
+    return hashlib.scrypt(password.encode(), salt=bytes.fromhex(salt), n=32768, r=8, p=3,
+                          dklen=32, maxmem=128 * 1024 * 1024).hex()
+
+
+def new_credentials(password):
+    if len(password) < 20:
+        raise ValueError('Password must contain at least 20 characters')
+    salt = secrets.token_hex(16)
+    return {'username': 'admin', 'salt': salt, 'hash': password_hash(password, salt)}
+
+
+def mutate_devices(devices, links, operation, device_id=None, platform=None, label=None):
+    devices, links = json.loads(json.dumps(devices)), json.loads(json.dumps(links))
+    if operation == 'rotate':
+        device = next((d for d in devices if d['id'] == device_id), None)
+        if not device:
+            raise ValueError('Unknown device')
+    elif operation == 'add':
+        if platform not in PLATFORMS or not isinstance(label, str) or not 1 <= len(label.strip()) <= 40:
+            raise ValueError('Invalid device')
+        device_id = platform + '-' + secrets.token_hex(6)
+        device = {'id': device_id, 'platform': platform, 'channel': 'stable', 'label': label.strip()}
+        devices.append(device)
+    else:
+        raise ValueError('Unsupported operation')
+    token = secrets.token_urlsafe(32)
+    device['token_sha256'] = hashlib.sha256(token.encode()).hexdigest()
+    links['url_paths'][device_id] = f"/s/{token}/{device.get('channel', 'stable')}/{device['platform']}.yaml"
+    validate_devices(devices)
+    return devices, links, device_id
+
+
+class VaultStore:
+    def __init__(self, config):
+        self.config = config
+        self.cache = Path(config['panel_state']) / 'vault.git'
+
+    def snapshot(self):
+        rev, read = git_snapshot(self.cache, self.config['vault_url'], 'main',
+                                self.config['write_ssh_key'], self.config['known_hosts'])
+        objects = {name: decrypt_bytes(read(name), self.config['identity'], self.config['age']) for name in FILES}
+        recipients = read('recipient.txt')
+        return rev, objects, recipients
+
+    def commit(self, parent, objects, recipients, message):
+        state = Path(self.config['panel_state'])
+        with tempfile.TemporaryDirectory(prefix='transaction-', dir=state) as temporary:
+            directory = Path(temporary)
+            os.chmod(directory, 0o700)
+            recipient_file = directory / 'recipients.txt'
+            atomic_write(recipient_file, recipients)
+            env = dict(os.environ, GIT_INDEX_FILE=str(directory / 'index'),
+                       GIT_AUTHOR_NAME='Proxy Policy Admin', GIT_AUTHOR_EMAIL='proxy-policy@localhost',
+                       GIT_COMMITTER_NAME='Proxy Policy Admin', GIT_COMMITTER_EMAIL='proxy-policy@localhost')
+            base = ['git', '-c', 'core.hooksPath=/dev/null', '-C', str(self.cache)]
+            def run(arguments, data=None):
+                return subprocess.run(base + arguments, input=data, env=env, check=True,
+                                      capture_output=True, timeout=60).stdout.decode().strip()
+            run(['read-tree', parent])
+            for name in FILES:
+                encrypted = subprocess.run([self.config['age'], '-a', '-R', str(recipient_file)],
+                    input=json.dumps(objects[name], ensure_ascii=False).encode(), capture_output=True, check=True).stdout
+                # Only ciphertext enters Git's object store or temporary index.
+                blob = run(['hash-object', '-w', '--stdin'], encrypted)
+                run(['update-index', '--add', '--cacheinfo', '100644,' + blob + ',' + name])
+            tree = run(['write-tree'])
+            commit = run(['commit-tree', tree, '-p', parent], (message + '\n').encode())
+            import shlex
+            env['GIT_SSH_COMMAND'] = ('ssh -p 443 -o HostKeyAlias=github.com -o BatchMode=yes '
+                '-o IdentitiesOnly=yes -o ConnectTimeout=15 -o StrictHostKeyChecking=yes '
+                '-o UserKnownHostsFile=' + shlex.quote(self.config['known_hosts']) +
+                ' -i ' + shlex.quote(self.config['write_ssh_key']))
+            # Ordinary non-fast-forward rejection protects concurrent external edits.
+            run(['push', self.config['vault_url'], commit + ':refs/heads/main'])
+            return commit
+
+
+class Panel:
+    def __init__(self, config, store=None):
+        self.config = config
+        self.store = store or VaultStore(config)
+        self.sessions = {}
+        self.failures = {}
+        self.session_lock = threading.Lock()
+        self.operation_lock = threading.Lock()
+        self.hash_slots = threading.BoundedSemaphore(2)
+
+    def login(self, username, password, client):
+        now = time.monotonic()
+        with self.session_lock:
+            self.failures = {k: [t for t in v if now - t < 900] for k, v in self.failures.items() if v and now - v[-1] < 900}
+            if len(self.failures.get(client, [])) >= 5 or len(self.failures) >= 1024:
+                return None, 429
+        if not self.hash_slots.acquire(blocking=False):
+            return None, 429
+        try:
+            credentials = json.loads(Path(self.config['credentials']).read_text())
+            valid = hmac.compare_digest(password_hash(password, credentials['salt']), credentials['hash'])
+            valid = valid and hmac.compare_digest(username.encode(), credentials['username'].encode())
+        finally:
+            self.hash_slots.release()
+        if not valid:
+            with self.session_lock:
+                self.failures.setdefault(client, []).append(now)
+            return None, 401
+        token, csrf = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
+        with self.session_lock:
+            self.failures.pop(client, None)
+            self.sessions = {k: v for k, v in self.sessions.items() if v['expires'] > now}
+            if len(self.sessions) >= 16:
+                self.sessions.pop(next(iter(self.sessions)))
+            self.sessions[hashlib.sha256(token.encode()).hexdigest()] = {'csrf': csrf, 'expires': now + 3600}
+        return (token, csrf), 200
+
+    def session(self, cookie):
+        try:
+            cookies = SimpleCookie()
+            cookies.load(cookie or '')
+            token = cookies[COOKIE].value
+            digest = hashlib.sha256(token.encode()).hexdigest()
+        except Exception:
+            return None
+        with self.session_lock:
+            value = self.sessions.get(digest)
+            if not value or value['expires'] <= time.monotonic():
+                self.sessions.pop(digest, None)
+                return None
+            return dict(value, digest=digest)
+
+    @contextlib.contextmanager
+    def transaction(self):
+        import fcntl
+        if not self.operation_lock.acquire(blocking=False):
+            raise BlockingIOError('Another operation is running')
+        try:
+            with (Path(self.config['state']) / 'sync.lock').open('a') as lock:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                yield
+        finally:
+            self.operation_lock.release()
+
+    def state(self):
+        with self.transaction():
+            revision, objects, _ = self.store.snapshot()
+            devices = validate_devices(objects['devices.json.age']['devices'])
+            links = objects['client-links.json.age']
+            base = self.config['base_url']
+            rows = []
+            for device in devices:
+                path = links['url_paths'].get(device['id'], '')
+                if not re.fullmatch(r'/s/[A-Za-z0-9_-]{40,}/(?:stable|test)/(?:windows|macos|openclash|android|ios)\.yaml', path):
+                    raise ValueError('Invalid subscription path')
+                rows.append({'id': device['id'], 'label': device.get('label', device['id']),
+                             'platform': device['platform'], 'url': base + path})
+            runtime = Path(self.config['state']) / 'runtime'
+            manifest = json.loads((runtime / 'stable.json').read_text())
+            usage = manifest.get('subscription') or {}
+            info = usage.get('userinfo') or {}
+            total = info.get('total', 0)
+            try:
+                sync = json.loads((runtime / 'sync-status.json').read_text())
+            except (OSError, ValueError):
+                sync = {}
+            return {'devices': rows, 'revision': revision, 'release': manifest['release'],
+                    'remaining_bytes': max(0, total - info.get('upload', 0) - info.get('download', 0)) if total else None,
+                    'total_bytes': total or None, 'expiry_unix': info.get('expire') or None,
+                    'usage_observed_at': usage.get('observed_at'),
+                    'last_sync': {k: sync.get(k) for k in ('ok', 'attempted_at', 'last_success_at')},
+                    'rotation_mode': 'immediate', 'csrf': None}
+
+    def change_device(self, operation, data):
+        with self.transaction():
+            parent, objects, recipients = self.store.snapshot()
+            devices, links, device_id = mutate_devices(objects['devices.json.age']['devices'],
+                objects['client-links.json.age'], operation, data.get('id'), data.get('platform'), data.get('label'))
+            objects['devices.json.age']['devices'] = devices
+            objects['client-links.json.age'] = links
+            commit = self.store.commit(parent, objects, recipients, 'Owner panel: ' + operation + ' device authorization')
+            atomic_write(Path(self.config['state']) / 'runtime/authorized-devices.json', json.dumps(devices).encode())
+            return {'ok': True, 'id': device_id, 'url': self.config['base_url'] + links['url_paths'][device_id],
+                    'revision': commit, 'old_url_revoked': operation == 'rotate'}
+
+    def update_airport(self, data):
+        url = data.get('url', '')
+        parsed = urllib.parse.urlsplit(url)
+        if (not isinstance(url, str) or len(url) > 4096 or parsed.scheme != 'https' or
+                not parsed.hostname or parsed.username or parsed.password or any(c.isspace() for c in url)):
+            raise ValueError('A valid HTTPS subscription URL is required')
+        # Never fetch arbitrary form URLs here. The configured refresh worker performs
+        # the existing HTTPS subscription validation on the next explicit/hourly sync.
+        with self.transaction():
+            parent, objects, recipients = self.store.snapshot()
+            source = next(s for s in objects['private.json.age']['sources'] if s['id'] == 'primary')
+            source['subscription'] = url
+            revision = self.store.commit(parent, objects, recipients, 'Owner panel: update primary airport subscription')
+            return {'ok': True, 'revision': revision, 'requires_sync': True}
+
+    def sync(self):
+        with self.transaction():
+            config = json.loads(Path(self.config['sync_config']).read_text())
+            manifest = synchronize(config)
+            return {'ok': True, 'release': manifest['release']}
+
+
+def handler(panel):
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *_):
+            pass
+
+        def send(self, status, data, content_type='application/json; charset=utf-8', cookie=None):
+            if not isinstance(data, bytes):
+                data = json.dumps(data, ensure_ascii=False).encode()
+            self.send_response(status)
+            for key, value in [('Content-Type', content_type), ('Content-Length', str(len(data))),
+                               ('Cache-Control', 'no-store'), ('Referrer-Policy', 'no-referrer'),
+                               ('X-Content-Type-Options', 'nosniff'), ('X-Frame-Options', 'DENY')]:
+                self.send_header(key, value)
+            self.send_header('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+            if cookie:
+                self.send_header('Set-Cookie', cookie)
+            self.end_headers()
+            self.wfile.write(data)
+
+        def do_GET(self):
+            path = urllib.parse.urlsplit(self.path).path
+            assets = {'/admin': ('admin.html', 'text/html; charset=utf-8'),
+                      '/admin/': ('admin.html', 'text/html; charset=utf-8'),
+                      '/admin/app.js': ('admin.js', 'application/javascript; charset=utf-8'),
+                      '/admin/style.css': ('admin.css', 'text/css; charset=utf-8')}
+            try:
+                if path in assets:
+                    name, mime = assets[path]
+                    self.send(200, (Path(__file__).parent / 'web' / name).read_bytes(), mime)
+                    return
+                session = panel.session(self.headers.get('Cookie'))
+                if not session:
+                    self.send(401, {'error': '请先登录'})
+                    return
+                if path == '/admin/api/state':
+                    value = panel.state()
+                    value['csrf'] = session['csrf']
+                    self.send(200, value)
+                elif path == '/admin/api/qr':
+                    device_id = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).get('id', [''])[0]
+                    value = panel.state()
+                    device = next(d for d in value['devices'] if d['id'] == device_id)
+                    import qrcode
+                    import qrcode.image.svg
+                    image = qrcode.make(device['url'], image_factory=qrcode.image.svg.SvgPathFillImage)
+                    self.send(200, image.to_string(), 'image/svg+xml')
+                else:
+                    self.send(404, {'error': '未找到'})
+            except BlockingIOError:
+                self.send(409, {'error': '有同步或管理操作正在进行，请稍后刷新'})
+            except Exception:
+                self.send(503, {'error': '暂时无法读取，请检查服务状态后重试'})
+
+        def do_POST(self):
+            try:
+                if self.headers.get('Origin') != panel.config['base_url']:
+                    self.send(403, {'error': '请求来源不匹配'})
+                    return
+                if not self.headers.get('Content-Type', '').startswith('application/json'):
+                    self.send(415, {'error': '需要 JSON 请求'})
+                    return
+                length = int(self.headers.get('Content-Length', '0'))
+                if not 0 < length <= 8192:
+                    self.send(413, {'error': '请求过大或为空'})
+                    return
+                data = json.loads(self.rfile.read(length))
+                if not isinstance(data, dict):
+                    raise ValueError()
+                path = urllib.parse.urlsplit(self.path).path
+                if path == '/admin/api/login':
+                    username, password = data.get('username', ''), data.get('password', '')
+                    if not isinstance(username, str) or not isinstance(password, str) or len(password) > 1024:
+                        raise ValueError()
+                    # Caddy supplies this header; the app is bound to loopback only.
+                    client = self.headers.get('X-Forwarded-For', self.client_address[0]).split(',')[-1].strip()
+                    result, status = panel.login(username, password, client)
+                    if result:
+                        token, csrf = result
+                        self.send(200, {'ok': True, 'csrf': csrf}, cookie=f'{COOKIE}={token}; Path=/; Max-Age=3600; Secure; HttpOnly; SameSite=Strict')
+                    else:
+                        self.send(status, {'error': '登录尝试过多，请稍后再试' if status == 429 else '账号或密码错误'})
+                    return
+                session = panel.session(self.headers.get('Cookie'))
+                if not session:
+                    self.send(401, {'error': '请先登录'})
+                    return
+                if not hmac.compare_digest(self.headers.get('X-CSRF-Token', ''), session['csrf']):
+                    self.send(403, {'error': '页面凭据已过期，请刷新后再试'})
+                    return
+                if path == '/admin/api/logout':
+                    with panel.session_lock:
+                        panel.sessions.pop(session['digest'], None)
+                    self.send(200, {'ok': True}, cookie=f'{COOKIE}=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Strict')
+                elif path == '/admin/api/rotate':
+                    if data.get('confirm') != 'REVOKE_OLD_URL':
+                        raise ValueError()
+                    self.send(200, panel.change_device('rotate', data))
+                elif path == '/admin/api/add':
+                    self.send(200, panel.change_device('add', data))
+                elif path == '/admin/api/airport':
+                    self.send(200, panel.update_airport(data))
+                elif path == '/admin/api/sync':
+                    self.send(200, panel.sync())
+                else:
+                    self.send(404, {'error': '未找到'})
+            except BlockingIOError:
+                self.send(409, {'error': '有同步或管理操作正在进行，请稍后重试'})
+            except ValueError:
+                self.send(400, {'error': '输入或确认信息不正确'})
+            except Exception:
+                self.send(503, {'error': '操作未完成，请刷新列表确认状态；不要重复提交'})
+    return Handler
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--config', type=Path, required=True)
+    parser.add_argument('--port', type=int, default=8789)
+    args = parser.parse_args()
+    config = json.loads(args.config.read_text())
+    http.server.ThreadingHTTPServer(('127.0.0.1', args.port), handler(Panel(config))).serve_forever()
+
+
+if __name__ == '__main__':
+    main()
