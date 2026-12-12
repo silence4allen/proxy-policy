@@ -48,7 +48,8 @@ HTTPS 访问日志不开启；屏蔽可能包含请求 URI 的反代错误日志
 
 ```sh
 sudo systemctl start proxy-policy-sync.service
-sudo systemctl enable --now proxy-policy.service proxy-policy-https.service
+sudo systemctl enable --now proxy-policy.service
+sudo systemctl enable --now proxy-policy-https.service  # 仅 manage_https=true
 sudo systemctl enable --now proxy-policy-admin.service  # 仅 enable_admin=true 时
 sudo systemctl enable --now proxy-policy-sync.timer
 systemctl status proxy-policy proxy-policy-https proxy-policy-sync.timer --no-pager
