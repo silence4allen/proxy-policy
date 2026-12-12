@@ -19,7 +19,7 @@ import urllib.request
 import yaml
 
 ROOT = Path(__file__).resolve().parent
-PLATFORMS = ('windows', 'macos', 'openclash')
+PLATFORMS = ('windows', 'macos', 'openclash', 'android', 'ios')
 ALIASES = {
     'HK': r'香港|Hong[ -]?Kong|🇭🇰|\bHK\b',
     'TW': r'台湾|台灣|Taiwan|Taipei|🇹🇼|\bTW\b',
@@ -53,9 +53,41 @@ class HTTPSOnly(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
-def refresh_sources(private):
+def parse_userinfo(value):
+    """Accept only numeric quota fields; never forward arbitrary upstream headers."""
+    if not value:
+        return None
+    if len(value) > 512:
+        raise ValueError('Invalid subscription usage metadata')
+    fields = {}
+    for item in value.split(';'):
+        key, sep, raw = item.strip().partition('=')
+        if key not in {'upload', 'download', 'total', 'expire'}:
+            continue
+        if key in fields or not sep or not re.fullmatch(r'[0-9]{1,19}', raw.strip()):
+            raise ValueError('Invalid subscription usage metadata')
+        number = int(raw.strip())
+        if number > 2**63 - 1:
+            raise ValueError('Invalid subscription usage metadata')
+        fields[key] = number
+    if not {'upload', 'download', 'total'} <= fields.keys():
+        raise ValueError('Missing subscription usage metadata')
+    return fields
+
+
+def userinfo_header(fields):
+    if not fields:
+        return None
+    text = '; '.join(f'{k}={fields[k]}' for k in ('upload', 'download', 'total', 'expire') if k in fields)
+    # Revalidate data loaded from a persisted manifest before using HTTP headers.
+    return '; '.join(f'{k}={v}' for k, v in parse_userinfo(text).items())
+
+
+def refresh_sources(private, require_userinfo=False, opener=None):
     private = copy.deepcopy(private)
-    opener = urllib.request.build_opener(HTTPSOnly())
+    opener = opener or urllib.request.build_opener(HTTPSOnly())
+    usage_source = private.get('usage_source', 'primary')
+    private.pop('_subscription_metadata', None)
     for source in private['sources']:
         url = source.get('subscription')
         if not url:
@@ -65,14 +97,22 @@ def refresh_sources(private):
         try:
             with opener.open(urllib.request.Request(url, headers={'User-Agent': 'Clash.Meta/proxy-policy'}), timeout=30) as response:
                 data = response.read(8 * 1024 * 1024 + 1)
+                usage = parse_userinfo(response.headers.get('Subscription-Userinfo')) if source['id'] == usage_source else None
             if len(data) > 8 * 1024 * 1024:
                 raise ValueError()
             nodes = yaml.safe_load(data)['proxies']
             if not isinstance(nodes, list) or not nodes:
                 raise ValueError()
             source['proxies'] = nodes
+            if source['id'] == usage_source:
+                private['_subscription_metadata'] = {
+                    'source': usage_source, 'userinfo': usage,
+                    'observed_at': dt.datetime.now(dt.timezone.utc).isoformat(),
+                }
         except Exception:
             raise ValueError('Subscription refresh failed; previous release retained') from None
+    if require_userinfo and not private.get('_subscription_metadata', {}).get('userinfo'):
+        raise ValueError('Primary source did not return quota metadata')
     return private
 
 
@@ -154,16 +194,20 @@ def build(private, platform, policy=None):
     result = {'mode': 'rule', 'proxies': nodes, 'proxy-groups': groups,
               'rules': infrastructure + policy['rules'],
               'profile': {'store-selected': True}}
-    if platform != 'openclash':
+    if platform in {'windows', 'macos'}:
         result.update({'mixed-port': 7890, 'allow-lan': False, 'bind-address': '127.0.0.1'})
     return result
 
 
-def decrypt(path, identity, age='age'):
-    proc = subprocess.run([age, '--decrypt', '-i', str(identity), str(path)], capture_output=True)
+def decrypt_bytes(data, identity, age='age'):
+    proc = subprocess.run([age, '--decrypt', '-i', str(identity)], input=data, capture_output=True)
     if proc.returncode:
         raise ValueError('age decryption failed')
     return json.loads(proc.stdout)
+
+
+def decrypt(path, identity, age='age'):
+    return decrypt_bytes(Path(path).read_bytes(), identity, age)
 
 
 def atomic_write(path, data):
@@ -182,7 +226,22 @@ def atomic_write(path, data):
             os.unlink(temp)
 
 
-def publish(private, runtime, core, channel='test', core_data=None):
+def validate_devices(devices):
+    if not isinstance(devices, list) or not devices:
+        raise ValueError('A device table is required')
+    hashes = set()
+    for device in devices:
+        digest = device.get('token_sha256', '')
+        if not re.fullmatch('[a-f0-9]{64}', digest) or digest in hashes:
+            raise ValueError('Invalid or duplicated device token hash')
+        if device.get('platform') not in PLATFORMS or device.get('channel', 'stable') not in {'stable', 'test'}:
+            raise ValueError('Invalid device platform/channel')
+        hashes.add(digest)
+    return devices
+
+
+def publish(private, runtime, core, channel='test', core_data=None, policy=None,
+            devices=None, provenance=None, require_ai=False):
     runtime = Path(runtime).resolve()
     if runtime == ROOT or ROOT in runtime.parents:
         raise ValueError('Runtime must be outside the policy repository')
@@ -190,10 +249,18 @@ def publish(private, runtime, core, channel='test', core_data=None):
     release = dt.datetime.now(dt.timezone.utc).strftime('%Y%m%dT%H%M%SZ') + '-' + secrets.token_hex(4)
     stage = runtime / 'releases' / release
     stage.mkdir(parents=True, mode=0o700)
-    manifest = {'release': release, 'policy': json.loads((ROOT / 'policy/policy.json').read_text(encoding='utf-8'))['version'], 'files': {}}
+    policy = policy or json.loads((ROOT / 'policy/policy.json').read_text(encoding='utf-8'))
+    manifest = {'release': release, 'policy': policy['version'], 'files': {},
+                'generated_at': dt.datetime.now(dt.timezone.utc).isoformat(),
+                'subscription': private.get('_subscription_metadata'), 'provenance': provenance or {}}
+    if devices is not None:
+        manifest['devices'] = validate_devices(devices)
     try:
         for platform in PLATFORMS:
-            data = yaml.safe_dump(build(private, platform), allow_unicode=True, sort_keys=False).encode()
+            config = build(private, platform, policy)
+            if require_ai and not any(g.get('name', '').startswith('AI-') and g['proxies'] != ['REJECT'] for g in config['proxy-groups']):
+                raise ValueError('No valid AI verification remains; previous release retained')
+            data = yaml.safe_dump(config, allow_unicode=True, sort_keys=False).encode()
             path = stage / (platform + '.yaml')
             atomic_write(path, data)
             checkdir = stage / ('check-' + platform)
@@ -222,48 +289,89 @@ def activate(runtime, release, channel):
     runtime = Path(runtime)
     directory = runtime / 'releases' / release
     manifest = json.loads((directory / 'manifest.json').read_text())
-    for platform in PLATFORMS:
-        name = platform + '.yaml'
+    names = manifest['files']
+    if not {'windows.yaml', 'macos.yaml', 'openclash.yaml'} <= names.keys() or any(n not in {p + '.yaml' for p in PLATFORMS} for n in names):
+        raise ValueError('Invalid release file table')
+    for name in names:
         if hashlib.sha256((directory / name).read_bytes()).hexdigest() != manifest['files'][name]:
             raise ValueError('Release integrity check failed')
     atomic_write(runtime / (channel + '.json'), json.dumps(manifest).encode())
 
 
-def handler(runtime, devices):
+def handler(runtime, devices=None):
     runtime = Path(runtime)
     class Handler(http.server.BaseHTTPRequestHandler):
         def log_message(self, *_):
             pass  # Subscription tokens and paths must never be logged.
 
         def do_GET(self):
+            self.respond(False)
+
+        def do_HEAD(self):
+            self.respond(True)
+
+        def respond(self, head):
             parts = urllib.parse.urlsplit(self.path).path.strip('/').split('/')
             if len(parts) != 4 or parts[0] != 's':
                 self.send_error(404)
                 return
             _, token, channel, filename = parts
-            digest = hashlib.sha256(token.encode()).hexdigest()
-            device = next((d for d in devices if hmac.compare_digest(d['token_sha256'], digest)), None)
-            if (not device or channel != device.get('channel', 'stable') or
-                    filename != device['platform'] + '.yaml' or channel not in {'stable', 'test'}):
+            if channel not in {'stable', 'test'}:
                 self.send_error(404)
                 return
             try:
-                manifest = json.loads((runtime / (channel + '.json')).read_text())
+                try:
+                    manifest = json.loads((runtime / (channel + '.json')).read_text())
+                except FileNotFoundError:
+                    self.send_error(404)
+                    return
+                table = manifest.get('devices', devices or [])
+                digest = hashlib.sha256(token.encode()).hexdigest()
+                device = next((d for d in table if hmac.compare_digest(d['token_sha256'], digest)), None)
+                if (not device or channel != device.get('channel', 'stable') or
+                        filename not in {device['platform'] + '.yaml', 'status.json'}):
+                    self.send_error(404)
+                    return
                 release = manifest['release']
                 if not re.fullmatch(r'[0-9]{8}T[0-9]{6}Z-[a-f0-9]{8}', release):
                     raise ValueError()
-                data = (runtime / 'releases' / release / filename).read_bytes()
-                if hashlib.sha256(data).hexdigest() != manifest['files'][filename]:
-                    raise ValueError()
+                usage = manifest.get('subscription') or {}
+                header = userinfo_header(usage.get('userinfo'))
+                if filename == 'status.json':
+                    fields = usage.get('userinfo') or {}
+                    total = fields.get('total', 0)
+                    used = fields.get('upload', 0) + fields.get('download', 0)
+                    status = {'release': release, 'policy': manifest['policy'],
+                              'generated_at': manifest.get('generated_at'),
+                              'usage_observed_at': usage.get('observed_at'),
+                              'usage': fields, 'remaining_bytes': max(0, total - used) if total else None,
+                              'expiry_unix': fields.get('expire') or None}
+                    try:
+                        sync = json.loads((runtime / 'sync-status.json').read_text())
+                        status['last_sync'] = {k: sync.get(k) for k in ('ok', 'attempted_at', 'last_success_at')}
+                    except (OSError, ValueError):
+                        pass
+                    data = json.dumps(status).encode()
+                else:
+                    data = (runtime / 'releases' / release / filename).read_bytes()
+                    if hashlib.sha256(data).hexdigest() != manifest['files'][filename]:
+                        raise ValueError()
             except (OSError, ValueError, KeyError):
                 self.send_error(503)
                 return
             self.send_response(200)
-            self.send_header('Content-Type', 'application/yaml; charset=utf-8')
+            self.send_header('Content-Type', 'application/json' if filename == 'status.json' else 'application/yaml; charset=utf-8')
+            self.send_header('Profile-Update-Interval', '1')
+            self.send_header('X-Policy-Release', release)
+            if header:
+                self.send_header('Subscription-Userinfo', header)
+            if filename != 'status.json':
+                self.send_header('Content-Disposition', f'attachment; filename="{filename}"')
             self.send_header('Cache-Control', 'no-store')
             self.send_header('Content-Length', str(len(data)))
             self.end_headers()
-            self.wfile.write(data)
+            if not head:
+                self.wfile.write(data)
     return Handler
 
 
@@ -287,8 +395,8 @@ def main():
     a.add_argument('--channel', choices=['test', 'stable'], required=True)
     s = sub.add_parser('serve')
     s.add_argument('--runtime', required=True, type=Path)
-    s.add_argument('--devices-age', required=True, type=Path)
-    s.add_argument('--identity', required=True, type=Path)
+    s.add_argument('--devices-age', type=Path, help='Optional fallback for older local manifests')
+    s.add_argument('--identity', type=Path)
     s.add_argument('--age', default='age')
     s.add_argument('--port', type=int, default=8788)
     args = parser.parse_args()
@@ -305,7 +413,7 @@ def main():
             activate(args.runtime, args.release, args.channel)
             print('Release activated')
         else:
-            devices = decrypt(args.devices_age, args.identity, args.age)['devices']
+            devices = validate_devices(decrypt(args.devices_age, args.identity, args.age)['devices']) if args.devices_age and args.identity else None
             http.server.ThreadingHTTPServer(('127.0.0.1', args.port), handler(args.runtime, devices)).serve_forever()
     except Exception:
         # Never include URLs, core diagnostics, YAML or credentials in console errors.

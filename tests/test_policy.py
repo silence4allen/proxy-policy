@@ -73,7 +73,7 @@ class PolicyTests(unittest.TestCase):
             config = p.build(private([node(server='2001:db8::1')]), platform)
             for field in ['tun', 'dns', 'interface-name', 'external-controller', 'redir-port', 'tproxy-port']:
                 self.assertNotIn(field, config)
-            self.assertEqual('mixed-port' in config, platform != 'openclash')
+            self.assertEqual('mixed-port' in config, platform in {'windows', 'macos'})
             self.assertEqual(config['rules'][0], 'IP-CIDR6,2001:db8::1/128,DIRECT,no-resolve')
             self.assertEqual(group(config, '🇭🇰 香港自动')['tolerance'], 30)
 

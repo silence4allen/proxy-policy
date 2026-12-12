@@ -58,8 +58,7 @@ def main():
         # Validate input shape and references before replacing the ciphertext.
         from proxy_policy import build
         build(obj, 'windows')
-        recipient = args.recipient_file.read_text().strip()
-        result = subprocess.run([args.age, '--encrypt', '--armor', '-r', recipient],
+        result = subprocess.run([args.age, '--encrypt', '--armor', '-R', str(args.recipient_file)],
                                 input=json.dumps(obj, ensure_ascii=False).encode(), capture_output=True, check=True)
         atomic_write(args.vault, result.stdout)
         print('Encrypted vault updated; generate a test release before promotion.')

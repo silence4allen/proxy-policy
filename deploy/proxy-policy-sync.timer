@@ -1,0 +1,11 @@
+[Unit]
+Description=Hourly subscription and approved rule refresh
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=1h
+RandomizedDelaySec=60
+Unit=proxy-policy-sync.service
+
+[Install]
+WantedBy=timers.target

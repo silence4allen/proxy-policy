@@ -1,0 +1,19 @@
+[Unit]
+Description=Fetch approved routing rules and refresh private airport subscription
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=proxy-policy
+Group=proxy-policy
+ExecStart=/opt/proxy-policy/venv/bin/python /opt/proxy-policy/sync_service.py --config /etc/proxy-policy/sync.json
+TimeoutStartSec=10min
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/proxy-policy
+ReadOnlyPaths=/etc/proxy-policy
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX

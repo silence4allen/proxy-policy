@@ -1,0 +1,23 @@
+[Unit]
+Description=Private proxy configuration subscription endpoint
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=proxy-policy
+Group=proxy-policy
+ExecStart=/opt/proxy-policy/venv/bin/python /opt/proxy-policy/proxy_policy.py serve --runtime /var/lib/proxy-policy/runtime --port 8788
+Restart=on-failure
+RestartSec=5
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadOnlyPaths=/var/lib/proxy-policy/runtime
+InaccessiblePaths=/etc/proxy-policy /var/lib/proxy-policy/repos
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+
+[Install]
+WantedBy=multi-user.target

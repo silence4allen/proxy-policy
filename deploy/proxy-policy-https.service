@@ -1,0 +1,26 @@
+[Unit]
+Description=HTTPS for private subscription service
+After=network-online.target proxy-policy.service
+Wants=network-online.target
+
+[Service]
+User=proxy-https
+Group=proxy-https
+Environment=HOME=/var/lib/proxy-policy-https
+ExecStart=/opt/proxy-policy/bin/caddy run --config /etc/proxy-policy-https/Caddyfile --adapter caddyfile
+ExecReload=/opt/proxy-policy/bin/caddy reload --config /etc/proxy-policy-https/Caddyfile --adapter caddyfile --address 127.0.0.1:2020
+Restart=on-failure
+RestartSec=5
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/proxy-policy-https
+InaccessiblePaths=/etc/proxy-policy /var/lib/proxy-policy
+UMask=0077
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target

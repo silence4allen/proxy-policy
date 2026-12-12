@@ -1,0 +1,14 @@
+{
+  "state": "/var/lib/proxy-policy",
+  "policy_url": "ssh://git@ssh.github.com:443/OWNER/proxy-policy.git",
+  "policy_branch": "stable",
+  "vault_url": "ssh://git@ssh.github.com:443/OWNER/proxy-vault.git",
+  "policy_ssh_key": "/etc/proxy-policy/policy_ed25519",
+  "vault_ssh_key": "/etc/proxy-policy/vault_ed25519",
+  "known_hosts": "/etc/proxy-policy/known_hosts",
+  "identity": "/etc/proxy-policy/service.agekey",
+  "age": "/opt/proxy-policy/bin/age",
+  "core": "/opt/proxy-policy/bin/mihomo",
+  "core_data": "/opt/proxy-policy/geodata",
+  "keep_releases": 24
+}

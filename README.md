@@ -2,7 +2,7 @@
 
 纯规则、机场无关的生成程序与部署模板。真实节点、订阅地址和设备令牌只保存在独立的 private `proxy-vault` 仓库密文中。初始两仓库均为 private。
 
-本项目已经离线生成并用 Mihomo 检查三种配置；尚未部署服务，也没有修改任何现用客户端、路由器、网关或 DNS。语法检查不代表出口或流媒体解锁验收。
+本项目支持五种配置：Windows、macOS、OpenClash、Android、iOS。自动订阅服务、逐设备令牌、流量与到期信息转发的部署方式见 [自动同步服务运维](deploy/OPERATIONS.md)。本项目不自动切换现有客户端、路由器、网关或 DNS；语法检查不代表出口或流媒体解锁验收。
 
 ## 安装与无服务器生成
 
@@ -16,7 +16,7 @@ python proxy_policy.py build --input-age ../proxy-vault/private.json.age --ident
 
 Windows 可用 `scripts/generate.ps1 -Vault ... -Identity ... -Runtime ... -Core ... -Age ... -CoreData ...`；macOS/Linux 可用 `sh scripts/generate.sh` 传入上述参数。默认读取加密节点快照，完全无需服务器；加 `--refresh` 才从密文中的 HTTPS 订阅重新获取节点。刷新失败整批中止，旧版指针保持不变。仅支持 Clash/Mihomo YAML 订阅；其他格式先在可信本机转换，不能发送给第三方转换站。
 
-生成结果在 `runtime/releases/<release>/windows.yaml`、`macos.yaml`、`openclash.yaml`。`test.json` 标明本次版本及文件 SHA-256。本地手动导入对应文件即可；不要把节点配置放进 Git 或聊天。规则/节点刷新后都必须重新生成；单独推送 Git 不会自动更新客户端。
+生成结果在 `runtime/releases/<release>/windows.yaml`、`macos.yaml`、`openclash.yaml`、`android.yaml`、`ios.yaml`。`test.json` 标明本次版本及文件 SHA-256。本地手动导入对应文件即可；不要把节点配置放进 Git 或聊天。规则/节点刷新后都必须重新生成；单独推送 Git 不会自动更新客户端。
 
 `--core-data` 指向已有可信地理数据库，检查时只复制数据库到隔离临时目录，不改变原目录。没有数据库时 Mihomo 可能尝试下载，需提前准备；本项目不固定数据库版本。广告 GEOSITE 保持原策略，需要 geosite.dat。更新数据库也需验收。
 
@@ -24,7 +24,7 @@ Windows 可用 `scripts/generate.ps1 -Vault ... -Identity ... -Runtime ... -Core
 
 Windows/macOS 使用相同 Mihomo 策略，默认本地 mixed-port 7890、仅环回监听；端口冲突需导入前在客户端调整。公司 VPN、内网、TUN、DNS、接口与系统代理均由设备管理员管理，本项目不设置这些内容。
 
-OpenClash 输出不设置端口、DNS、TUN、redir/tproxy 或控制器。导入前备份配置，保留路由器自己的 DNS 链路和现存末尾覆写。特别是 OpenClash 全局 tolerance 可能覆盖文件；香港 30ms 需要既有末尾保护或经确认的等效设置。本项目不自动改路由器。macOS/OpenClash 需各自试运行，当前仅在 Windows Mihomo 执行跨平台配置语法检查。
+OpenClash 输出不设置端口、DNS、TUN、redir/tproxy 或控制器。导入前备份配置，保留路由器自己的 DNS 链路和现存末尾覆写。特别是 OpenClash 全局 tolerance 可能覆盖文件；香港 30ms 需要既有末尾保护或经确认的等效设置。本项目不自动改路由器。Android/iOS 输出不设置监听端口、TUN 或 DNS，由客户端负责 VPN 与 DNS 接入。所有设备均需各自试运行；服务端语法检查不能替代实机验收。
 
 ## 换机场与 AI 验证
 
@@ -46,7 +46,7 @@ AI 依次美国、日本、新加坡，每区保持输入顺序故障回退；�
 
 ## 测试、发布与回滚
 
-每次 build 先生成三份文件，各自执行 `mihomo -t`，全部成功后原子更新指定频道指针。默认 `test`。旧版本一直保留，不自动清理。单设备验收后手动推广：
+每次 build 先生成五份文件，各自执行 `mihomo -t`，全部成功后原子更新指定频道指针。手动 build 默认 `test`，不自动清理；已部署的自动服务校验通过后发布 `stable`，保留最近 24 版及频道仍引用的版本。单设备验收后手动推广：
 
 ```sh
 python proxy_policy.py activate --runtime /secure/runtime --release 20261212T000000Z-1234abcd --channel stable
@@ -54,7 +54,7 @@ python proxy_policy.py activate --runtime /secure/runtime --release 20261212T000
 
 以上 release 是格式示例，应使用实际生成的编号。回滚用相同命令指定旧编号；校验文件哈希后才更新指针。需要立即在客户端刷新订阅或导入旧版；Git 回滚本身不会改变已缓存客户端配置。进程启动初期、节点故障、Mihomo 嵌套 fallback 行为仍需单设备实测，不承诺所有连接无中断。
 
-## 可迁移服务模式（尚未部署）
+## 可迁移服务模式
 
 此服务只发布配置，不转发日常代理流量。准备域名、HTTPS、系统级专用用户和权限 0700 的 runtime/key 目录；Windows 使用仅本人/SYSTEM ACL。密钥不可进镜像、仓库、环境日志或构建参数。每设备一个 256bit 令牌，密文设备表仅含其 SHA-256，订阅路径另存加密 `client-links.json.age`。默认家庭 Windows、外出 Mac、家庭 OpenClash 各独立，未操作公司设备。
 
@@ -64,7 +64,7 @@ python proxy_policy.py serve --runtime /secure/runtime --devices-age ../proxy-va
 
 只监听 127.0.0.1，通过 `deploy/Caddyfile.example` 由 Caddy 提供 HTTPS。URL 形如 `https://你的域名/s/<独立令牌>/stable/windows.yaml`，仅允许该设备的平台与频道；禁用应用访问日志，也不要在反代/CDN/监控记录完整路径。客户端的订阅 URL 等同凭据，导入后保护本地配置。增删或轮换设备令牌需更新加密设备表并重启发布进程，旧令牌立即失效。
 
-使用系统调度器定期执行 build `--refresh --channel test`，先验收再 promote；无需自动追踪未审查规则。各客户端单独设定订阅刷新周期；稳定指针变化后下一次客户端刷新才生效。失败保留上一版已发布文件；服务主机故障时客户端可继续使用已缓存配置，仍可在本地手动生成。
+自动服务使用 systemd 每小时获取规则仓库通过 CI 的 stable 分支和私密仓库 main，刷新节点并校验五平台后发布 stable；不执行从 Git 获取的程序代码。具体安装、日志、回滚、用量头及 IP HTTPS 证书详见 [运维说明](deploy/OPERATIONS.md)。手动流程仍可 build test 后验收 promote。各客户端单独设定订阅刷新周期；稳定指针变化后下一次客户端刷新才生效。失败保留上一版已发布文件；服务主机故障时客户端可继续使用已缓存配置，仍可在本地手动生成。
 
 迁移仅需受审查代码版本、密文仓库、GitHub 外的 age 密钥、Mihomo/地理数据库、runtime 版本目录与域名。先在新机解密生成测试版，校验 HTTPS/各设备隔离及出口，确认后迁移 DNS；撤掉旧机密钥与明文。令牌可保留或按设备轮换。不要把 SSH 私钥加入仓库。
 
