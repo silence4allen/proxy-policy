@@ -162,6 +162,8 @@ def build(private, platform, policy=None):
         if selector:
             if selector == 'standby':
                 candidates = [n for n, _, standby, _ in indexed if standby]
+            elif selector == 'AI':
+                candidates = [n for n, _, standby, verified in indexed if verified and not standby]
             elif selector.startswith('AI-'):
                 candidates = [n for n, c, standby, verified in indexed if c == selector[3:] and verified and not standby]
             else:
@@ -171,10 +173,6 @@ def build(private, platform, policy=None):
             group['proxies'] = ['REJECT']
         if group['type'] in {'fallback', 'url-test'}:
             group['empty-fallback'] = 'REJECT'
-        if group['name'].startswith('AI-'):
-            # Ordered fallback within each region, including JP and SG.
-            group.update(type='fallback', url='https://api.openai.com/v1/models',
-                         **{'expected-status': '401'}, interval=600, timeout=8000, lazy=True)
     references = {n['name'] for n in nodes} | {g['name'] for g in groups} | BUILTINS
     for group in groups:
         if any(n not in references for n in group['proxies']):

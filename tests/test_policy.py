@@ -42,6 +42,7 @@ class PolicyTests(unittest.TestCase):
             self.assertTrue(g['proxies'])
         self.assertEqual(group(config, '🇭🇰 香港自动')['proxies'], ['REJECT'])
         self.assertEqual(group(config, 'AI-美国优先')['proxies'], ['REJECT'])
+        self.assertEqual(group(config, 'AI-自动优选')['proxies'], ['REJECT'])
 
     def test_ai_verification_identity_expiry_and_standby(self):
         n = node()
@@ -87,9 +88,34 @@ class PolicyTests(unittest.TestCase):
         self.assertLess(index('AppleTV+'), index('🍏 苹果服务'))
         self.assertEqual(group(config, '💳 金融支付')['proxies'][0], '🔒 完全直连')
         ai = group(config, '🤖 人工智能')
-        self.assertEqual(ai['proxies'], ['AI-美国优先', 'AI-日本备用', 'AI-新加坡备用'])
-        self.assertEqual(ai['type'], 'fallback')
+        self.assertEqual(ai['proxies'][0], 'AI-自动优选')
+        self.assertEqual(ai['type'], 'select')
         self.assertFalse(any(r.startswith(('DOMAIN-SUFFIX,steamcommunity.com,DIRECT', 'DOMAIN-SUFFIX,steampowered.com,DIRECT')) for r in rules))
+
+    def test_ai_auto_pool_checks_all_verified_regions_without_nested_priority(self):
+        nodes = [node('US 1', 'us.invalid'), node('JP 1', 'jp.invalid'),
+                 node('SG 1', 'sg.invalid'), node('SG unverified', 'unknown.invalid')]
+        value = private(nodes)
+        value['sources'][0]['ai_verified'] = [
+            dict(fingerprint=p.fingerprint(n), region=code,
+                 checked_at=dt.date.today().isoformat(), evidence='synthetic test')
+            for n, code in zip(nodes, ['US', 'JP', 'SG'])]
+        for platform in p.PLATFORMS:
+            config = p.build(value, platform)
+            auto = group(config, 'AI-自动优选')
+            self.assertEqual(auto['proxies'], ['primary::US 1', 'primary::JP 1', 'primary::SG 1'])
+            self.assertEqual(auto['type'], 'url-test')
+            self.assertEqual(auto['url'], 'https://chatgpt.com/api/auth/session')
+            self.assertEqual(auto['expected-status'], '200')
+            self.assertGreaterEqual(auto['tolerance'], 100)
+            self.assertFalse(auto['lazy'])
+            self.assertEqual(group(config, 'AI-日本备用')['type'], 'url-test')
+        value['sources'][0]['standby'] = True
+        self.assertEqual(group(p.build(value, 'android'), 'AI-自动优选')['proxies'], ['REJECT'])
+        value['sources'][0]['standby'] = False
+        for record in value['sources'][0]['ai_verified']:
+            record['checked_at'] = (dt.date.today() - dt.timedelta(days=31)).isoformat()
+        self.assertEqual(group(p.build(value, 'android'), 'AI-自动优选')['proxies'], ['REJECT'])
 
     def test_failed_build_keeps_previous(self):
         with tempfile.TemporaryDirectory() as directory:

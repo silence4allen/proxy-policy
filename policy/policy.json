@@ -37,18 +37,25 @@
     },
     {
       "name": "🤖 人工智能",
-      "type": "fallback",
+      "type": "select",
       "proxies": [
-        "AI-美国优先",
+        "AI-自动优选",
+        "AI-新加坡备用",
         "AI-日本备用",
-        "AI-新加坡备用"
-      ],
-      "url": "https://api.openai.com/v1/models",
-      "expected-status": "401",
-      "interval": 600,
-      "timeout": 8000,
-      "lazy": true,
-      "empty-fallback": "REJECT"
+        "AI-美国优先"
+      ]
+    },
+    {
+      "name": "AI-自动优选",
+      "type": "url-test",
+      "url": "https://chatgpt.com/api/auth/session",
+      "expected-status": "200",
+      "interval": 300,
+      "timeout": 5000,
+      "lazy": false,
+      "tolerance": 100,
+      "empty-fallback": "REJECT",
+      "selector": "AI"
     },
     {
       "name": "🎮 游戏平台",
@@ -243,26 +250,39 @@
     },
     {
       "name": "AI-美国优先",
-      "type": "fallback",
-      "url": "https://api.openai.com/v1/models",
-      "expected-status": "401",
-      "interval": 600,
-      "timeout": 8000,
-      "lazy": true,
+      "type": "url-test",
+      "url": "https://chatgpt.com/api/auth/session",
+      "expected-status": "200",
+      "interval": 300,
+      "timeout": 5000,
+      "lazy": false,
       "empty-fallback": "REJECT",
-      "selector": "AI-US"
+      "selector": "AI-US",
+      "tolerance": 100
     },
     {
       "name": "AI-日本备用",
-      "type": "select",
+      "type": "url-test",
       "empty-fallback": "REJECT",
-      "selector": "AI-JP"
+      "selector": "AI-JP",
+      "url": "https://chatgpt.com/api/auth/session",
+      "expected-status": "200",
+      "interval": 300,
+      "timeout": 5000,
+      "lazy": false,
+      "tolerance": 100
     },
     {
       "name": "AI-新加坡备用",
-      "type": "select",
+      "type": "url-test",
       "empty-fallback": "REJECT",
-      "selector": "AI-SG"
+      "selector": "AI-SG",
+      "url": "https://chatgpt.com/api/auth/session",
+      "expected-status": "200",
+      "interval": 300,
+      "timeout": 5000,
+      "lazy": false,
+      "tolerance": 100
     },
     {
       "name": "Google",
@@ -933,5 +953,5 @@
     "GEOIP,CN,DIRECT,no-resolve",
     "MATCH,🐟 漏网之鱼"
   ],
-  "version": "2026.12.12.1"
+  "version": "2026.12.13.1"
 }
