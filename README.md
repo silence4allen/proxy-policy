@@ -70,6 +70,14 @@ Windows 使用 Python 3.12+ 创建同样的虚拟环境，通过 `.venv\Scripts\
 
 ## 3. 在干净服务器安装基础设施
 
+服务器需要 systemd、Python 3、Git 和提供 `ss` 的 iproute2。精简系统先安装基础命令（后续安装器会安装 venv 与服务依赖）：
+
+```sh
+sudo apt-get update
+sudo apt-get install -y python3 git iproute2
+```
+
+
 新建自己的**私有** `proxy-vault` 仓库，先保持空仓库。服务器安装器只适用于全新部署，拒绝覆盖既有配置；升级见下文。
 
 在服务器的 `/secure/proxy-assets` 准备这些文件，并将四个二进制设为可执行：
@@ -233,10 +241,13 @@ python proxy_policy.py build --input-age /ABSOLUTE/PRIVATE/proxy-vault/private.j
 
 不要把原始配置、订阅 URL、密钥或完整日志贴进 Issue。只提供脱敏错误、软件版本与可复现的合成配置。反向代理、CDN、客户端和路由器均可能记录完整 URL，必须分别检查。
 
+- [完整隔离安装验收与测试边界](deploy/TESTING.md)
 - [完整运维与回滚](deploy/OPERATIONS.md)
 - [管理页、加密与权限设计](deploy/ADMIN.md)
 - [部署配置示例](deploy/install.example.json)
 - [同步运行配置字段](deploy/sync.example.json)
 - [本地初始化配置示例](examples/bootstrap.example.json)
+
+已完成干净 Debian 13 + systemd 隔离环境的全新安装与业务流程验收，详情见上方测试记录；公网 ACME 签发和真实节点 / 客户端连接仍需分别验证。
 
 容器 Dockerfile 是可选构建模板，未作为默认部署路径验收。全新安装器面向 Debian/Ubuntu + systemd；其他发行版需自行适配。正式发布前后的测试状态应以仓库 CI 与部署验收记录为准，不能将模板存在当成全部环境都已实测。
