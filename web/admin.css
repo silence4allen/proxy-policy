@@ -13,3 +13,5 @@
 @keyframes spin{to{transform:rotate(360deg)}}
 @media(max-width:480px){#notice{top:16px;right:16px}.login-card{margin-top:32px}}
 @media(prefers-reduced-motion:reduce){#login-submit.loading::before{animation:none}}
+
+.eyebrow{font-size:11px;letter-spacing:1.5px}
