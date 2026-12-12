@@ -1,0 +1,6 @@
+{
+  "base_url": "https://proxy.example.com",
+  "subscription_file": "/secure/airport-subscription-url.txt",
+  "recipients_file": "/secure/recipients.txt",
+  "vault_dir": "/secure/proxy-vault"
+}

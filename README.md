@@ -1,75 +1,242 @@
-# 统一代理策略
+# Proxy Policy · 自托管订阅与分流管理
 
-纯规则、机场无关的生成程序与部署模板。真实节点、订阅地址和设备令牌只保存在独立的 private `proxy-vault` 仓库密文中。初始两仓库均为 private。
+将机场节点与分流规则生成受保护的 Mihomo 订阅，供 Windows、macOS、Android、iOS 和 OpenClash 使用。支持本地生成，以及带独立登录管理页的自托管服务。
 
-本项目支持五种配置：Windows、macOS、OpenClash、Android、iOS。自动订阅服务、逐设备令牌、流量与到期信息转发的部署方式见 [自动同步服务运维](deploy/OPERATIONS.md)。本项目不自动切换现有客户端、路由器、网关或 DNS；语法检查不代表出口或流媒体解锁验收。
+公开仓库只放程序、规则、示例和测试。你自己的机场订阅、节点凭据与设备地址应放进**另建的私有仓库，并使用 age 加密**；解密私钥、SSH 私钥和管理密码始终保存在 GitHub 之外。本仓库不提供机场、公共订阅或免费代理节点。
 
-管理页位于服务主机 `/admin`，支持复制、二维码、逐设备立即轮换、新增设备、更新机场地址和立即同步。管理页与设备订阅鉴权分离，详见 [管理页说明](deploy/ADMIN.md)。
+## 可以做什么
 
-## 安装与无服务器生成
+- 每小时从你的私有仓库获取节点输入和已通过测试的规则，校验五个平台的配置后发布；失败保留上一版。
+- 每台设备独立订阅地址，复制、二维码导入、新增设备，以及确认后立即撤销旧地址。
+- 更新主机场地址而不改变设备地址；转发机场实际提供的流量与到期信息。
+- 管理页支持修改密码；二维码不使用外部服务，不重复访问 GitHub。
+- 有域名时使用域名 HTTPS；无域名时支持公网 IPv4 的正式 HTTPS 证书。
+- 不需要服务器时，可以在可信本机解密、生成并手动导入。
 
-需要 Python 3.12+、[age 1.4+](https://github.com/FiloSottile/age/releases)、适合本机架构的 [Mihomo](https://github.com/MetaCubeX/mihomo/releases)。解密密钥在 GitHub 外保存。不要在仓库目录生成明文配置。
+服务只发布配置，**不转发设备的日常代理流量**。项目不自动修改现有客户端、路由器、系统代理、网关或 DNS。
+
+## 先选择部署方式
+
+| 方式 | 需要准备 | 适用情况 |
+| --- | --- | --- |
+| 本地生成 | Python、age、Mihomo、可信地理数据库 | 没有服务器，或保留离线备用 |
+| 自托管服务 | Debian/Ubuntu、systemd、GitHub 仓库、可达的 80/443 | 多设备统一管理与定时更新 |
+
+服务端配置通过 Mihomo 校验，不等于所有客户端、系统版本和实际出口都已验收。页面的软件列表是按内核与配置资料匹配的候选，仍需在你的设备导入后检查。
+
+## 1. 获取代码与准备依赖
+
+Fork 本仓库到自己的 GitHub 账号，再克隆自己的 fork。示例中的 `YOUR_ACCOUNT`、域名与路径都需要替换；不要修改源码来填写真实秘密。
 
 ```sh
+git clone https://github.com/YOUR_ACCOUNT/proxy-policy.git
+cd proxy-policy
+python3 -m venv .venv
+. .venv/bin/activate
 python -m pip install -r requirements.txt
 python -m unittest discover -s tests -v
-python proxy_policy.py build --input-age ../proxy-vault/private.json.age --identity /secure/vault.agekey --runtime /secure/runtime --core /tools/mihomo --core-data /secure/geodata --channel test
 ```
 
-Windows 可用 `scripts/generate.ps1 -Vault ... -Identity ... -Runtime ... -Core ... -Age ... -CoreData ...`；macOS/Linux 可用 `sh scripts/generate.sh` 传入上述参数。默认读取加密节点快照，完全无需服务器；加 `--refresh` 才从密文中的 HTTPS 订阅重新获取节点。刷新失败整批中止，旧版指针保持不变。仅支持 Clash/Mihomo YAML 订阅；其他格式先在可信本机转换，不能发送给第三方转换站。
+Windows 使用 Python 3.12+ 创建同样的虚拟环境，通过 `.venv\Scripts\Activate.ps1` 激活。需要的工具：
 
-生成结果在 `runtime/releases/<release>/windows.yaml`、`macos.yaml`、`openclash.yaml`、`android.yaml`、`ios.yaml`。`test.json` 标明本次版本及文件 SHA-256。本地手动导入对应文件即可；不要把节点配置放进 Git 或聊天。规则/节点刷新后都必须重新生成；单独推送 Git 不会自动更新客户端。
+| 依赖 | 用途 | 官方来源 |
+| --- | --- | --- |
+| Python 3.12+ | 生成与管理服务 | [Python](https://www.python.org/downloads/) |
+| age 1.4+ | 标准加密与解密 | [age Releases](https://github.com/FiloSottile/age/releases) |
+| Mihomo | 校验生成的配置 | [Mihomo Releases](https://github.com/MetaCubeX/mihomo/releases) |
+| Caddy 2.11+ | 服务模式 HTTPS；IP 证书需支持 shortlived profile | [Caddy](https://caddyserver.com/download) |
+| 地理数据库 | 按规则需要准备 geosite.dat、geoip.dat、Country.mmdb | [MetaCubeX 数据项目](https://github.com/MetaCubeX/meta-rules-dat) |
 
-`--core-data` 指向已有可信地理数据库，检查时只复制数据库到隔离临时目录，不改变原目录。没有数据库时 Mihomo 可能尝试下载，需提前准备；本项目不固定数据库版本。广告 GEOSITE 保持原策略，需要 geosite.dat。更新数据库也需验收。
+使用与你的系统与 CPU 架构匹配的正式发行版，按发行方校验和验证下载文件。安装器不会替你下载任意二进制，也不会自动安装到现有代理客户端中。
 
-## 平台边界
+## 2. 配置域名或公网 IP
 
-Windows/macOS 使用相同 Mihomo 策略，默认本地 mixed-port 7890、仅环回监听；端口冲突需导入前在客户端调整。公司 VPN、内网、TUN、DNS、接口与系统代理均由设备管理员管理，本项目不设置这些内容。
+### 有域名（建议长期使用）
 
-OpenClash 输出不设置端口、DNS、TUN、redir/tproxy 或控制器。导入前备份配置，保留路由器自己的 DNS 链路和现存末尾覆写。特别是 OpenClash 全局 tolerance 可能覆盖文件；香港 30ms 需要既有末尾保护或经确认的等效设置。本项目不自动改路由器。Android/iOS 输出不设置监听端口、TUN 或 DNS，由客户端负责 VPN 与 DNS 接入。所有设备均需各自试运行；服务端语法检查不能替代实机验收。
+例如 `proxy.example.com`：
 
-## 换机场与 AI 验证
+1. 把域名的 DNS `A` 记录指向服务器公网 IPv4。只有 IPv6 也实际可达时才添加 `AAAA`，错误的 IPv6 解析可能导致证书验证失败。
+2. 安全组和主机防火墙允许入站 TCP 80、443；保留现有 SSH 规则。不要开放 8788、8789、2020。
+3. 在下面的部署配置 `endpoint` 填写域名，**不带** `https://`、端口或路径。
+4. 启动 HTTPS 服务后，Caddy 自动申请并续期域名证书。默认使用常规 ACME 证书，不使用 IP 专用的 shortlived profile。
 
-来源有稳定 `id`，生成名称为 `来源::原节点名`；凭据、端点与传输参数全部来自输入。相同配置去重，不同机场同名节点用来源区分；同一来源重名而配置不同会中止生成。地区匹配中英文、国旗及城市别名，模糊或未知地区不自动归类，可在加密输入 `regions` 中显式指定。
+已有网站占用 80/443 时，请使用已有反向代理，并参考 `deploy/Caddyfile.admin.example` 合并路由。不要运行安装器去替换已有网站；安装器会拒绝占用的端口。
+
+### 没有域名
+
+`endpoint` 填写服务器公网 IPv4。配置器会选择 Let's Encrypt shortlived IP 证书配置，并由 Caddy 自动续期。客户端始终验证证书，不需要关闭 TLS 校验。IP 变化后设备地址也必须替换；域名模式迁移服务器时则可保留原域名。
+
+安装配置器目前支持 DNS 域名和 IPv4，暂不支持 IPv6 字面地址。DNS API 挑战、通配符证书与 CDN 代理不是默认部署路径；若启用 CDN，需另行评估完整订阅 URL 的日志和缓存暴露。
+
+## 3. 在干净服务器安装基础设施
+
+新建自己的**私有** `proxy-vault` 仓库，先保持空仓库。服务器安装器只适用于全新部署，拒绝覆盖既有配置；升级见下文。
+
+在服务器的 `/secure/proxy-assets` 准备这些文件，并将四个二进制设为可执行：
+
+```text
+age  age-keygen  mihomo  caddy
+geosite.dat  geoip.dat  Country.mmdb
+```
+
+把 [deploy/install.example.json](deploy/install.example.json) 复制到仓库之外，例如 `/secure/install.json`：
+
+```json
+{
+  "endpoint": "proxy.example.com",
+  "policy_repository": "YOUR_ACCOUNT/proxy-policy",
+  "vault_repository": "YOUR_ACCOUNT/proxy-vault",
+  "assets_dir": "/secure/proxy-assets",
+  "enable_admin": true,
+  "admin_password_file": "/secure/admin-password.txt"
+}
+```
+
+字段均为配置项：两仓库可以有不同 owner 和名称。`admin_password_file` 指向你自行创建的 UTF-8 文本文件，内容只有管理密码（16–128 个字符）。使用权限 0700 的父目录和 0600 的文件；密码不要放进 JSON、命令参数或公开仓库。Windows 本地秘密目录应仅允许本人和 SYSTEM 访问。
 
 ```sh
-python vault.py --vault ../proxy-vault/private.json.age --identity /secure/vault.agekey --recipient-file ../proxy-vault/recipient.txt import-source --source primary --nodes /secure/new-airport.yaml --subscription-env AIRPORT_SUBSCRIPTION
+# 在服务器上的项目 checkout 中执行
+python3 deploy/configure.py check --config /secure/install.json
+sudo bash deploy/install.sh --config /secure/install.json
 ```
 
-把订阅地址通过受保护环境变量 `AIRPORT_SUBSCRIPTION` 提供；省略 `--subscription-env` 则只保存节点快照。导入只替换一个来源，并清除其 AI 验证，其他来源保留。`--standby` 标为手动备用；备用节点永不进入日常地区自动组或 AI。输入 YAML 自身含明文凭据，使用后按个人保管流程处理。
+`enable_admin=false` 可以只部署订阅服务，此时不需要密码文件，也不生成公网管理路由。安装器安装依赖、专用用户、三类密钥、配置及 systemd 单元，**不会立即启动公网监听或定时任务**，也不修改防火墙。安装失败时先检查原因，不要用删除配置目录的方式绕过已有部署保护。
 
-AI 验证记录绑定节点全部参数的 SHA-256（不含显示名称），有效期 30 天，限 US/JP/SG 且需非空证据说明。**标签、延迟探测或 OpenAI 401 均不能证明真实出口及 AI 功能可用**；先手动确认地区与所需服务，再记录：
+## 4. 登记服务器公钥
+
+安装器生成的只有以下公钥可以登记到 GitHub / 接收者列表，**不要上传同名无 .pub 的文件**：
+
+| 文件 | 登记位置 | 权限 |
+| --- | --- | --- |
+| `/etc/proxy-policy/policy_ed25519.pub` | 你的规则仓库 Settings → Deploy keys | 只读 |
+| `/etc/proxy-policy/vault_ed25519.pub` | 你的私有 vault 仓库 Deploy keys | 只读 |
+| `/etc/proxy-policy-admin/vault_write_ed25519.pub` | 你的私有 vault 仓库 Deploy keys，仅管理页启用时 | 写入 |
+
+服务器的 age 公共接收者通过以下命令获取（输出为公钥，不是私钥）：
 
 ```sh
-python vault.py --vault ../proxy-vault/private.json.age --identity /secure/vault.agekey --recipient-file ../proxy-vault/recipient.txt verify-ai --source primary --node 'US demo' --region US --evidence '日期、实际出口及所需 AI 功能验收说明，不含秘密'
+sudo /opt/proxy-policy/bin/age-keygen -y /etc/proxy-policy/service.agekey
 ```
 
-AI 依次美国、日本、新加坡，每区保持输入顺序故障回退；不因几毫秒延迟追逐出口。未验证、验证过期、凭据/端点变化、空地区都退到 REJECT；AI 没有香港、DIRECT 或备用机场路径。当前初始密文仅沿用既有美国 01 实际验收记录，JP/SG 需重新验收。香港日常组 url-test 容差 30ms；金融默认直连且只手动选择。游戏仅明确 CDN 下载直连，登录/社区独立；Copilot 和 AppleTV 例外位于通用规则前。
+记录这条 `age1...` 公钥，下一步和你自己的 age 公钥一起使用。服务器独立私钥留在服务器；主恢复私钥留在可信本机。安装器预置 GitHub 官方 Ed25519 主机公钥；更换或校验时参见 [GitHub 官方指纹](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/githubs-ssh-key-fingerprints)，不要自动信任扫描到的任意主机公钥。
 
-## 测试、发布与回滚
+## 5. 在可信本机初始化加密私有配置
 
-每次 build 先生成五份文件，各自执行 `mihomo -t`，全部成功后原子更新指定频道指针。手动 build 默认 `test`，不自动清理；已部署的自动服务校验通过后发布 `stable`，保留最近 24 版及频道仍引用的版本。单设备验收后手动推广：
+这一步不在公开代码目录生成秘密。先在可信本机安装 age 并激活项目虚拟环境：
 
 ```sh
-python proxy_policy.py activate --runtime /secure/runtime --release 20261212T000000Z-1234abcd --channel stable
+umask 077
+mkdir -p "$HOME/.config/proxy-policy"
+age-keygen -o "$HOME/.config/proxy-policy/owner.agekey"
+age-keygen -y "$HOME/.config/proxy-policy/owner.agekey" > "$HOME/.config/proxy-policy/recipients.txt"
 ```
 
-以上 release 是格式示例，应使用实际生成的编号。回滚用相同命令指定旧编号；校验文件哈希后才更新指针。需要立即在客户端刷新订阅或导入旧版；Git 回滚本身不会改变已缓存客户端配置。进程启动初期、节点故障、Mihomo 嵌套 fallback 行为仍需单设备实测，不承诺所有连接无中断。
+把上一步服务器的 `age1...` **公钥**另起一行追加到 recipients.txt。离线备份 owner.agekey；公钥列表无法替代私钥恢复。
 
-## 可迁移服务模式
+把机场后台提供的 Clash/Mihomo HTTPS 订阅链接保存到受限文件 `airport-subscription-url.txt`，不要粘贴进源码或 GitHub。复制 [examples/bootstrap.example.json](examples/bootstrap.example.json) 到同一受限目录，填写本机的实际绝对路径：
 
-此服务只发布配置，不转发日常代理流量。准备域名、HTTPS、系统级专用用户和权限 0700 的 runtime/key 目录；Windows 使用仅本人/SYSTEM ACL。密钥不可进镜像、仓库、环境日志或构建参数。每设备一个 256bit 令牌，密文设备表仅含其 SHA-256，订阅路径另存加密 `client-links.json.age`。默认家庭 Windows、外出 Mac、家庭 OpenClash 各独立，未操作公司设备。
+```json
+{
+  "base_url": "https://proxy.example.com",
+  "subscription_file": "/ABSOLUTE/PRIVATE/airport-subscription-url.txt",
+  "recipients_file": "/ABSOLUTE/PRIVATE/recipients.txt",
+  "vault_dir": "/ABSOLUTE/PRIVATE/proxy-vault"
+}
+```
 
 ```sh
-python proxy_policy.py serve --runtime /secure/runtime --devices-age ../proxy-vault/devices.json.age --identity /secure/vault.agekey --port 8788
+python scripts/init_vault.py --config /ABSOLUTE/PRIVATE/bootstrap.json
 ```
 
-只监听 127.0.0.1，通过 `deploy/Caddyfile.example` 由 Caddy 提供 HTTPS。URL 形如 `https://你的域名/s/<独立令牌>/stable/windows.yaml`，仅允许该设备的平台与频道；禁用应用访问日志，也不要在反代/CDN/监控记录完整路径。客户端的订阅 URL 等同凭据，导入后保护本地配置。增删或轮换设备令牌需更新加密设备表并重启发布进程，旧令牌立即失效。
+初始化器从受限文件读取链接，在内存获取节点、生成五台设备的独立随机令牌，向所有接收者加密。不会打印链接、节点密码或令牌，也不会覆盖已有 vault。没有网络时可用 `nodes_file` 指向受限的 Clash YAML 快照；要自动获取机场更新，仍需 `subscription_file`。
 
-自动服务使用 systemd 每小时获取规则仓库通过 CI 的 stable 分支和私密仓库 main，刷新节点并校验五平台后发布 stable；不执行从 Git 获取的程序代码。具体安装、日志、回滚、用量头及 IP HTTPS 证书详见 [运维说明](deploy/OPERATIONS.md)。手动流程仍可 build test 后验收 promote。各客户端单独设定订阅刷新周期；稳定指针变化后下一次客户端刷新才生效。失败保留上一版已发布文件；服务主机故障时客户端可继续使用已缓存配置，仍可在本地手动生成。
+生成的 vault 中只有 `.gitignore`、`recipient.txt` 和三个 `.json.age` 密文。确认远程仓库是私有，再仅提交这些文件：
 
-迁移仅需受审查代码版本、密文仓库、GitHub 外的 age 密钥、Mihomo/地理数据库、runtime 版本目录与域名。先在新机解密生成测试版，校验 HTTPS/各设备隔离及出口，确认后迁移 DNS；撤掉旧机密钥与明文。令牌可保留或按设备轮换。不要把 SSH 私钥加入仓库。
+```sh
+cd /ABSOLUTE/PRIVATE/proxy-vault
+git init -b main
+git remote add origin git@github.com:YOUR_ACCOUNT/proxy-vault.git
+git add .gitignore recipient.txt private.json.age devices.json.age client-links.json.age
+git commit -m "Initialize encrypted configuration"
+git push -u origin main
+```
 
-`deploy/Dockerfile` 是 Linux 可选容器构建模板：无秘密，运行时绑定 age 1.4+ 二进制、密钥及密文为只读，runtime 单独挂载。服务固定监听环回，Linux 可用 `--network host` 交给宿主 Caddy；桥接端口映射不会连到容器环回。镜像本身不含 age、Mihomo 或地理数据库；生成器容器还需按架构挂载这些工具。容器构建与服务器部署尚未实测。
+初始化器**不会伪造 AI 验证记录**。自动发布需要你实测至少一条美国、日本或新加坡节点的出口及所需 AI 功能，然后按下面步骤写入验证记录、再次提交密文。未验证时首次自动同步会失败；这是预期保护，不能把地区名称当验证结果。
 
-加密依据：[age 官方用法](https://github.com/FiloSottile/age/blob/main/doc/age.1.ronn)。策略组字段依据：[Mihomo 文档](https://wiki.metacubex.one/en/config/proxy-groups/)。
+## 6. 记录实际 AI 验证并首次启动
+
+先手动确认节点实际出口和所需服务，再记录（节点名使用机场实际名称）：
+
+```sh
+python vault.py --vault /ABSOLUTE/PRIVATE/proxy-vault/private.json.age --identity /ABSOLUTE/PRIVATE/owner.agekey --recipient-file /ABSOLUTE/PRIVATE/proxy-vault/recipient.txt verify-ai --source primary --node 'ACTUAL_NODE_NAME' --region US --evidence '实际验收日期、出口地区及通过的功能；不要包含秘密'
+```
+
+验证绑定完整节点参数，30 天到期，凭据或端点变化后需重验。这里只是记录你已完成的验证，不会代替实测。提交更新后的 `private.json.age`。在你 fork 的规则仓库中启用 Actions；测试成功后工作流会创建 / 推进 `stable` 分支。确认两个仓库和服务器 deploy keys 均可用，再在服务器执行：
+
+```sh
+sudo systemctl start proxy-policy-sync.service
+# 上一步成功后才启动公网服务与定时器
+sudo systemctl enable --now proxy-policy.service proxy-policy-https.service
+sudo systemctl enable --now proxy-policy-admin.service  # 仅 enable_admin=true
+sudo systemctl enable --now proxy-policy-sync.timer
+systemctl status proxy-policy proxy-policy-https proxy-policy-sync.timer --no-pager
+```
+
+证书首次签发可能需要等待 DNS 生效。验证浏览器正常信任证书，然后访问 `https://你的域名/admin`，用 `admin` 和你设置的管理密码登录，复制设备地址或二维码。若只启用订阅服务，在可信本机把 client-links.json.age 解密到受限文件查看，不要把解密结果发布到网站。
+
+## 7. 客户端导入与验收
+
+设备地址形如 `https://你的域名/s/<独立令牌>/stable/android.yaml`。不同设备令牌不同；同一设备在支持当前 Mihomo 配置的客户端中可复用地址。客户端选择仅改变官方下载入口和导入指引，不是在线格式转换。
+
+当前列出 Clash Verge Rev、FlClash、Clash Mi、Clash Party、Clash Meta for Android 和 OpenClash 的对应平台。Shadowrocket、Surge、Stash 等尚未完成本项目适配与实机验证，不提供“已兼容”保证。
+
+首次仅用一台设备确认：导入与启动、节点连通、国内直连 / 海外分流、AI 实际出口、自动更新、流量和到期显示。手机和软路由的 VPN、TUN、DNS 与端口由客户端配置管理，生成程序不覆盖这些设置。服务失败时客户端可以继续用已缓存的配置。
+
+流量与到期信息来自主机场的标准订阅响应头，并非实时计量。未提供重置日期时不推算倒计时；未提供合法额度信息时自动同步不会伪造后发布。详见 [运维说明](deploy/OPERATIONS.md)。
+
+## 日常管理、换机场与更新
+
+- 更新主机场：管理页“服务设置”粘贴新地址，加密保存后立即同步。设备专用地址不变。换机场后需重新验证 AI 节点。
+- 轮换设备地址：确认后旧地址立即拒绝继续下载；在目标客户端替换新地址。其他设备不变，已经下载的节点凭据不会远程失效。
+- 修改密码：“账号安全”验证当前密码，保存后全部管理会话退出。外部保存的初始密码文件不会自动更新。
+- 更新规则：修改 `policy/policy.json`，推送自己的 main，Actions 测试通过推进 stable；服务器下一轮同步读取。服务器不执行从 Git 获取的程序代码。
+- 升级程序：先独立加密备份运行配置、密钥和 runtime。审核新版本、在隔离环境测试后，更新 `/opt/proxy-policy` 的程序 / web 文件和虚拟环境依赖，再重启相关服务。**不要重新运行全新安装器，也不要覆盖现有密钥和 credentials.json。**
+
+公开 fork 不会自动获得上游更新；自行审核并合并上游规则 / 程序。默认策略是可修改的示例取舍，不是适合所有用户、网络与地区的唯一方案。
+
+## 无服务器本地生成
+
+只需本机接收者，不需要服务器配置或公钥。用第五步的初始化流程生成密文，随后：
+
+```sh
+python proxy_policy.py build --input-age /ABSOLUTE/PRIVATE/proxy-vault/private.json.age --identity /ABSOLUTE/PRIVATE/owner.agekey --runtime /ABSOLUTE/PRIVATE/runtime --core /path/to/mihomo --core-data /path/to/geodata --channel test
+```
+
+输出在 runtime/releases 下，按平台手动导入。`--refresh` 才从机场更新节点，默认使用加密快照。Windows 可用 `scripts/generate.ps1`，macOS/Linux 可用 `scripts/generate.sh`。runtime 必须在公开代码目录之外；不要把含凭据的生成结果提交 Git。
+
+## 域名迁移与恢复
+
+- **同一域名换服务器**：在新服务器创建独立密钥，登记新公钥并把密文加密给新接收者；验收后迁移 DNS。保留设备令牌和路径即可保留客户端地址。撤销旧机 deploy keys，并按需要轮换曾暴露的凭据。
+- **IP 地址改成域名 / 换域名**：更新反向代理站点与管理配置 `base_url`，同步调整加密 client-links 的 base_url / management_url 元数据。已有客户端不会自行改 URL，需要在各设备替换一次主机部分，路径令牌可以保留。不要重跑初始化器生成新令牌。
+- **备份**：保留密文仓库、GitHub 外的 age 私钥、服务器配置与密钥、必要 runtime 和 Caddy 证书状态的独立加密备份。只有密文仓库但丢失全部接收者私钥时无法恢复。
+- **回滚**：保留当前设备授权表，回滚程序或 manifest 不能恢复已撤销令牌。恢复前核对较新的管理密码 hash，避免用旧备份恢复旧密码。
+
+## 排错与项目边界
+
+| 现象 | 优先检查 |
+| --- | --- |
+| HTTPS 失败 | 域名 A/AAAA、端口 80/443、安全组、Caddy 日志、服务器时间 |
+| Git 拉取失败 | 仓库 owner/name、stable 分支、两把只读 deploy keys、SSH 443、主机公钥 |
+| 同步失败 | 机场链接是否有效、响应是否为 Clash YAML、额度头、AI 验证是否过期、地理数据库 |
+| 二维码提示刷新 | 管理会话过期或地址已在另一页面轮换，重新登录 / 刷新设备列表 |
+| 导入成功但不可用 | 客户端版本、内核、覆写、DNS/TUN、节点真实连接与出口 |
+
+不要把原始配置、订阅 URL、密钥或完整日志贴进 Issue。只提供脱敏错误、软件版本与可复现的合成配置。反向代理、CDN、客户端和路由器均可能记录完整 URL，必须分别检查。
+
+- [完整运维与回滚](deploy/OPERATIONS.md)
+- [管理页、加密与权限设计](deploy/ADMIN.md)
+- [部署配置示例](deploy/install.example.json)
+- [同步运行配置字段](deploy/sync.example.json)
+- [本地初始化配置示例](examples/bootstrap.example.json)
+
+容器 Dockerfile 是可选构建模板，未作为默认部署路径验收。全新安装器面向 Debian/Ubuntu + systemd；其他发行版需自行适配。正式发布前后的测试状态应以仓库 CI 与部署验收记录为准，不能将模板存在当成全部环境都已实测。

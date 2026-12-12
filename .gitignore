@@ -8,3 +8,13 @@ runtime/
 dist/
 private/
 *.log
+
+# Host-specific deployment inputs and owner identities
+*.agekey
+install.json
+bootstrap.json
+sync.json
+panel.json
+credentials.json
+*subscription*.txt
+*_ed25519*

@@ -8,7 +8,7 @@
 
 1. 使用两把服务器专用、只读 SSH deploy key，经 GitHub 443 分别拉取 policy `stable` 和 vault `main`。
 2. 只用 `git show` 读取 `policy/policy.json` 和所需密文，不签出、不执行仓库脚本。
-3. 使用服务器独立 age 身份在内存解密，获取白月光实时节点及 `Subscription-Userinfo`。
+3. 使用服务器独立 age 身份在内存解密，获取主机场实时节点及 `Subscription-Userinfo`。
 4. 生成 Windows、macOS、OpenClash、Android、iOS 五种配置，每种都执行 Mihomo 语法校验；要求至少一个仍在有效期内的 AI 验证候选。
 5. 成功后原子发布 stable 指针，设备授权表、用量快照及规则版本随同切换。失败保留上版并写入脱敏失败状态。
 
@@ -29,8 +29,10 @@ GET 和 HEAD 均验证设备独立令牌并附带用量头；HEAD 不发送配�
 先核对服务器空闲端口，准备经过官方发行摘要校验的 Linux age 1.4+、Mihomo、Caddy 2.11+ 二进制和可信 geosite/geoip/Country 数据。把文件放进项目目录外的 assets 目录：
 
 ```sh
-sudo bash deploy/install.sh PUBLIC_IP GITHUB_OWNER /path/to/assets
+sudo bash deploy/install.sh --config /secure/install.json
 ```
+
+先按 README 创建 install.json。endpoint 可填写域名或公网 IPv4；域名自动使用常规 ACME HTTPS，IPv4 使用 shortlived IP 证书。安装脚本拒绝覆盖既有部署或占用的监听端口，并且不会自动启动公网服务。
 
 脚本创建专用服务用户、只读程序目录、权限 0700 的状态/密钥目录。服务的主 age 密钥只在原电脑；服务器现场生成独立密钥，把其**公共接收者**添加到 vault/recipient.txt，再用本机主密钥解密并对所有接收者重新加密三个密文。任何私钥都不提交 GitHub。安装生成两把 deploy key，仅将 .pub 分别登记为两仓库只读部署公钥。
 
@@ -46,6 +48,8 @@ HTTPS 访问日志不开启；屏蔽可能包含请求 URI 的反代错误日志
 
 ```sh
 sudo systemctl start proxy-policy-sync.service
+sudo systemctl enable --now proxy-policy.service proxy-policy-https.service
+sudo systemctl enable --now proxy-policy-admin.service  # 仅 enable_admin=true 时
 sudo systemctl enable --now proxy-policy-sync.timer
 systemctl status proxy-policy proxy-policy-https proxy-policy-sync.timer --no-pager
 ```

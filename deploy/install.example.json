@@ -1,0 +1,8 @@
+{
+  "endpoint": "proxy.example.com",
+  "policy_repository": "YOUR_ACCOUNT/proxy-policy",
+  "vault_repository": "YOUR_ACCOUNT/proxy-vault",
+  "assets_dir": "/secure/proxy-assets",
+  "enable_admin": true,
+  "admin_password_file": "/secure/admin-password.txt"
+}
