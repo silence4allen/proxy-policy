@@ -3,3 +3,13 @@
 @media(max-width:480px){.shell{padding:0 16px}.page-heading{display:block}.page-heading>button{margin-top:3px}.tabs{gap:28px}.overview{gap:12px}.overview .card{padding:18px}.stat-value{font-size:19px}.card-caption{font-size:11px}.big-number{font-size:31px}.section-heading{gap:10px}.section-heading .muted{font-size:12px}.section-heading>button{white-space:nowrap;padding:11px 12px}.device{padding:19px}.device-actions button{font-size:12px;padding:10px 12px}.login-card{margin:40px auto;padding:26px}.brand{font-size:17px}#logout{font-size:12px;padding-right:0}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 .manage-area{flex-wrap:wrap}.manage-area input{flex:1 1 100%;min-width:0}.manage-area .danger{font-size:12px}
+
+/* Compact feedback never shifts the login card or page content. */
+.brand-mark svg{width:26px;height:26px}.brand-mark{border-radius:13px}
+#notice{position:fixed;top:24px;right:24px;z-index:20;width:max-content;max-width:min(440px,calc(100vw - 32px));margin:0;padding:12px 18px;background:#fff;border:1px solid #dae7df;box-shadow:0 8px 35px #193f281a;overflow-wrap:anywhere}
+#notice.error{background:#fff7f4;border-color:#efd9d2}
+#login-notice{font-size:13px;line-height:1.7;color:#56796b;margin:0;overflow-wrap:anywhere}#login-notice:empty{display:none}#login-notice.error{color:#b23c30}.login-card{margin-top:54px}
+#login-submit.loading::before{content:'';display:inline-block;width:13px;height:13px;margin-right:9px;vertical-align:-2px;border:2px solid #ffffff60;border-top-color:white;border-radius:50%;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media(max-width:480px){#notice{top:16px;right:16px}.login-card{margin-top:32px}}
+@media(prefers-reduced-motion:reduce){#login-submit.loading::before{animation:none}}
