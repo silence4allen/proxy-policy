@@ -78,3 +78,6 @@ Git 修改仅写入三个 `.json.age` 密文，明文仅在内存处理。公钥
 读取设备列表成功后，仅将该会话的设备地址保存在内存。二维码接口复用此快照，检查当前登录与本机最新授权表后直接生成 SVG，不再重新访问 GitHub 或机场。另一会话不能借用该缓存，旧地址被轮换后也不能通过旧页面继续生成旧二维码；需要刷新设备列表。图像不缓存、不向外部二维码服务传递订阅地址。
 
 页面增加与左上角同步标识一致的 SVG 标签页图标，移除设备卡片文字方块。客户端选择仅改变下载入口与指引，不会触发订阅格式转换；同为 Mihomo 内核不等于已经完成全部客户端与系统的实机验证。
+
+
+客户端目录补充：Android 首项为 Clash Meta for Android（MetaCubeX/ClashMetaForAndroid），Windows / Mac 增加 Clash Party（mihomo-party-org/clash-party）。均链接官方 releases/latest，不固定版本，不将 CMFA 误列到非安卓平台。Clash Party 提示使用 Mihomo 内核并避免额外覆写改变现有分流。仅扩充目录与指引，不改变订阅格式、设备令牌或运行中的客户端。

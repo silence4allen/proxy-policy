@@ -4,13 +4,15 @@ const el = id => document.getElementById(id);
 const names = {'home-windows':'Windows','travel-macos':'Mac','home-openclash':'软路由','phone-android':'Android 手机','phone-ios':'iPhone'};
 const platforms = {windows:['电脑','Windows'],macos:['电脑','Mac'],openclash:['路由','OpenClash 软路由'],android:['手机','Android'],ios:['手机','iPhone / iPad']};
 const clientCatalog = {
+ cmfa:{name:'Clash Meta for Android',download:'https://github.com/MetaCubeX/ClashMetaForAndroid/releases/latest',guide:'在“配置”中点“＋”，选择“从 URL 导入”，粘贴下方复制的安卓订阅地址并保存，再选中此配置；在配置编辑页设置自动更新。'},
+ party:{name:'Clash Party',download:'https://github.com/mihomo-party-org/clash-party/releases/latest',guide:'使用 Mihomo 内核，在订阅管理中添加远程订阅并粘贴地址，导入后启用。保留订阅自带规则与策略组，避免额外覆写改变分流；设置自动更新。'},
  verge:{name:'Clash Verge Rev',download:'https://github.com/clash-verge-rev/clash-verge-rev/releases/latest',guide:'在“订阅”页面粘贴下方复制的地址，导入远程订阅，并开启自动更新。'},
  flclash:{name:'FlClash',download:'https://github.com/concord-net/FlClash/releases/latest',guide:'在“配置”中添加链接，粘贴订阅地址，导入后选中该配置并设置自动更新。'},
  clashmi:{name:'Clash Mi',download:'https://github.com/KaringX/clashmi/releases/latest',guide:'添加远程配置，粘贴订阅地址，保存后选择该配置；在客户端开启订阅自动更新。'},
  clashmi_ios:{name:'Clash Mi',download:'https://apps.apple.com/us/app/clash-mi/id6744321968',guide:'从 App Store 安装后，添加远程配置并粘贴订阅地址。商店可用性取决于账号地区；在客户端设置自动更新。'},
  openclash:{name:'OpenClash',download:'https://github.com/vernesong/OpenClash/releases/latest',guide:'在“配置订阅”中添加此地址，关闭在线订阅转换，启用自动更新；保留路由器现有 DNS 和运行模式设置。'}
 };
-const platformClients = {windows:['verge','flclash','clashmi'],macos:['verge','flclash','clashmi'],android:['flclash','clashmi'],ios:['clashmi_ios'],openclash:['openclash']};
+const platformClients = {windows:['verge','flclash','clashmi','party'],macos:['verge','flclash','clashmi','party'],android:['cmfa','flclash','clashmi'],ios:['clashmi_ios'],openclash:['openclash']};
 function clientPicker(device){
  const area=document.createElement('div');area.className='client-picker';
  const row=document.createElement('div');row.className='client-choice';
