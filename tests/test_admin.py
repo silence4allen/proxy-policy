@@ -192,6 +192,50 @@ class AdminTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, '15 分钟'):
                 panel.change_password(session, data)
 
+    def test_qr_uses_authorized_session_snapshot_without_git(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root/'runtime').mkdir()
+            token = secrets.token_urlsafe(32)
+            store = FakeStore(token)
+            credentials = root/'credentials.json'
+            password = 'synthetic-admin-password-for-qr'
+            credentials.write_text(json.dumps(a.new_credentials(password)))
+            panel = a.Panel(dict(state=temp, credentials=str(credentials), base_url='https://example.invalid'), store)
+            authorization = root/'runtime/authorized-devices.json'
+            authorization.write_text(json.dumps(store.objects['devices.json.age']['devices']))
+            device = dict(id='phone-ios', platform='ios', label='iPhone', url='https://example.invalid'+store.objects['client-links.json.age']['url_paths']['phone-ios'])
+            server = http.server.ThreadingHTTPServer(('127.0.0.1',0), a.handler(panel))
+            thread = threading.Thread(target=server.serve_forever, daemon=True); thread.start()
+            base = f'http://127.0.0.1:{server.server_port}'
+            try:
+                req = urllib.request.Request(base+'/admin/api/login', data=json.dumps(dict(username='admin',password=password)).encode(), headers={'Origin':'https://example.invalid','Content-Type':'application/json'})
+                with urllib.request.urlopen(req) as response:
+                    cookie = response.headers['Set-Cookie'].split(';')[0]
+                def get(path):
+                    return urllib.request.urlopen(urllib.request.Request(base+path,headers={'Cookie':cookie}))
+                with patch.object(panel, 'state', return_value=dict(devices=[device])):
+                    with get('/admin/api/state') as response:
+                        self.assertEqual(len(json.load(response)['devices']),1)
+                with patch.object(panel, 'state', side_effect=AssertionError('QR must not refetch Git')) as state_fetch:
+                    with get('/admin/api/qr?id=phone-ios') as response:
+                        self.assertEqual(response.headers['Content-Type'],'image/svg+xml')
+                        self.assertIn(b'<svg',response.read())
+                    state_fetch.assert_not_called()
+                    # A different session has no device cache and cannot reuse it.
+                    second, _ = panel.login('admin',password,'second')
+                    with self.assertRaises(ValueError):
+                        panel.qr_device(panel.session(a.COOKIE+'='+second[0]),'phone-ios')
+                    # Revocation must take effect even if the old page stays open.
+                    changed = copy.deepcopy(store.objects['devices.json.age']['devices'])
+                    changed[0]['token_sha256'] = hashlib.sha256(secrets.token_bytes(32)).hexdigest()
+                    authorization.write_text(json.dumps(changed))
+                    with self.assertRaises(urllib.error.HTTPError) as error:
+                        get('/admin/api/qr?id=phone-ios')
+                    self.assertEqual(error.exception.code,409); error.exception.close()
+            finally:
+                server.shutdown(); server.server_close(); thread.join()
+
     def test_login_rate_limit(self):
         panel = a.Panel({}, FakeStore(secrets.token_urlsafe(32)))
         panel.failures['test-client'] = [__import__('time').monotonic()] * 5

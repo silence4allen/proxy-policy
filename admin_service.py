@@ -192,6 +192,33 @@ class Panel:
                 return None
             return dict(value, digest=digest)
 
+    def qr_device(self, session, device_id):
+        # State was already fetched for this logged-in page. QR rendering must
+        # never fetch Git or contact the airport again.
+        with self.session_lock:
+            live = self.sessions.get(session['digest'])
+            if not live or live['expires'] <= time.monotonic():
+                raise ValueError('Expired session')
+            device = live.get('devices', {}).get(device_id)
+        if not device:
+            raise ValueError('Refresh device list first')
+        runtime = Path(self.config['state']) / 'runtime'
+        authorization = runtime / 'authorized-devices.json'
+        if authorization.exists():
+            authorized = validate_devices(json.loads(authorization.read_text()))
+        else:
+            authorized = validate_devices(json.loads((runtime / 'stable.json').read_text())['devices'])
+        path = urllib.parse.urlsplit(device['url']).path
+        match = re.fullmatch(r'/s/([A-Za-z0-9_-]{40,})/(stable|test)/(windows|macos|openclash|android|ios)\.yaml', path)
+        if not match:
+            raise ValueError('Invalid subscription path')
+        token, channel, platform = match.groups()
+        digest = hashlib.sha256(token.encode()).hexdigest()
+        if not any(d['id'] == device_id and d['platform'] == platform and d.get('channel', 'stable') == channel
+                   and hmac.compare_digest(d['token_sha256'], digest) for d in authorized):
+            raise ValueError('Subscription changed; refresh device list')
+        return device
+
     @contextlib.contextmanager
     def transaction(self):
         import fcntl
@@ -291,7 +318,8 @@ def handler(panel):
             assets = {'/admin': ('admin.html', 'text/html; charset=utf-8'),
                       '/admin/': ('admin.html', 'text/html; charset=utf-8'),
                       '/admin/app.js': ('admin.js', 'application/javascript; charset=utf-8'),
-                      '/admin/style.css': ('admin.css', 'text/css; charset=utf-8')}
+                      '/admin/style.css': ('admin.css', 'text/css; charset=utf-8'),
+                      '/admin/icon.svg': ('icon.svg', 'image/svg+xml')}
             try:
                 if path in assets:
                     name, mime = assets[path]
@@ -304,17 +332,22 @@ def handler(panel):
                 if path == '/admin/api/state':
                     value = panel.state()
                     value['csrf'] = session['csrf']
+                    with panel.session_lock:
+                        live = panel.sessions.get(session['digest'])
+                        if live is not None:
+                            live['devices'] = {d['id']: dict(d) for d in value['devices']}
                     self.send(200, value)
                 elif path == '/admin/api/qr':
                     device_id = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).get('id', [''])[0]
-                    value = panel.state()
-                    device = next(d for d in value['devices'] if d['id'] == device_id)
+                    device = panel.qr_device(session, device_id)
                     import qrcode
                     import qrcode.image.svg
                     image = qrcode.make(device['url'], image_factory=qrcode.image.svg.SvgPathFillImage)
                     self.send(200, image.to_string(), 'image/svg+xml')
                 else:
                     self.send(404, {'error': '未找到'})
+            except ValueError:
+                self.send(409, {'error': '设备地址或登录状态已更新，请刷新页面后再生成二维码'})
             except BlockingIOError:
                 self.send(409, {'error': '有同步或管理操作正在进行，请稍后刷新'})
             except Exception:
