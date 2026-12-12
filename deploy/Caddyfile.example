@@ -1,0 +1,4 @@
+# Replace hostname. Run Python service on host loopback only. No access log.
+subscriptions.example.invalid {
+    reverse_proxy 127.0.0.1:8788
+}

@@ -1,0 +1,10 @@
+{
+  "sources": [
+    {
+      "id": "primary",
+      "proxies": [{"name":"US demo","type":"trojan","server":"example.invalid","port":443,"password":"synthetic-only"}],
+      "regions": {"US demo":"US"},
+      "ai_verified": []
+    }
+  ]
+}
