@@ -15,3 +15,5 @@
 @media(prefers-reduced-motion:reduce){#login-submit.loading::before{animation:none}}
 
 .eyebrow{font-size:11px;letter-spacing:1.5px}
+
+.client-picker{margin-top:20px;padding-top:18px;border-top:1px solid #edf1ee}.client-choice{display:flex;align-items:flex-end;gap:14px}.client-choice label{flex:1;min-width:0;font-size:11px;color:#73877c;font-weight:400}.client-choice select{padding:9px 11px;min-height:40px;background:#f8faf8;font-size:13px}.client-download{color:var(--teal);text-decoration:none;font-size:12px;font-weight:600;white-space:nowrap;line-height:40px}.client-download:hover{text-decoration:underline}.client-guide{color:#7a8c82;font-size:12px;line-height:1.8;margin:12px 0 0;min-height:44px}.compatibility-note{font-size:12px;color:#7c8a85;line-height:1.9;margin:0 0 22px}.compatibility-note summary{font-size:12px}.device-sub{line-height:1.7}

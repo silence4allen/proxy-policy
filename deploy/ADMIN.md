@@ -64,3 +64,10 @@ Git 修改仅写入三个 `.json.age` 密文，明文仅在内存处理。公钥
 `POST /admin/api/password` 校验同源 Origin、登录 cookie 和 CSRF，字段为 current_password、new_password、confirm_password。密码不进入 Git、日志或备份明文。管理服务需要写入 hash 所在的状态目录，但 `/etc` 密钥目录保持只读。现有部署升级时，先将原 hash 原样迁移到状态目录并更新 panel.json 的 credentials 路径，再重启面板；不要重置密码或覆盖已有新 hash。
 
 用户自行修改密码后，本机 management-login.txt / .json 仅代表初始密码，不自动更新。修改密码不会轮换设备地址。恢复旧备份时不要覆盖较新的 credentials.json，否则会恢复旧密码。
+
+
+## 客户端选择与下载
+
+设备默认显示 Windows、Mac、软路由、Android 手机、iPhone，不绑定家庭或外出场景。页面提供客户端选择、官方发布页 / App Store 下载，以及导入说明。Windows / Mac 列出 Clash Verge Rev、FlClash、Clash Mi；Android 列出 FlClash、Clash Mi；iPhone 列出 Clash Mi；软路由列出 OpenClash。
+
+这些选项使用同一设备原有的 Clash/Mihomo 订阅地址，不创建假冒的软件专用格式，不轮换令牌。下载链接为固定官方地址，不附加设备订阅 URL 或令牌；新窗口使用 noreferrer / noopener。未完成验证的 Shadowrocket、Surge、Stash 不提供已适配入口。实际客户端运行兼容性仍需导入后确认，不把内核校验等同于所有客户端实机测试。
