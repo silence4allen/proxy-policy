@@ -128,11 +128,69 @@ class AdminTests(unittest.TestCase):
                 with self.assertRaises(urllib.error.HTTPError) as error:
                     post('logout',{}, {'Cookie':cookie})
                 self.assertEqual(error.exception.code,403); error.exception.close()
-                with post('logout',{}, {'Cookie':cookie,'X-CSRF-Token':csrf}) as response:
-                    self.assertTrue(json.load(response)['ok'])
+                replacement = 'synthetic-changed-password-987654321'
+                payload = dict(current_password=password, new_password=replacement, confirm_password=replacement)
+                with self.assertRaises(urllib.error.HTTPError) as error:
+                    post('password',payload, {'Cookie':cookie})
+                self.assertEqual(error.exception.code,403); error.exception.close()
+                with post('password',payload, {'Cookie':cookie,'X-CSRF-Token':csrf}) as response:
+                    self.assertTrue(json.load(response)['reauthenticate'])
+                    self.assertIn('Max-Age=0', response.headers['Set-Cookie'])
+                self.assertEqual(panel.login('admin', replacement, 'new-login')[1],200)
                 self.assertIsNone(panel.session(cookie))
             finally:
                 server.shutdown(); server.server_close(); thread.join()
+
+    def test_password_change_verification_and_session_revocation(self):
+        with tempfile.TemporaryDirectory() as temp:
+            old, new = 'synthetic-old-password-1234', 'synthetic-new-password-5678'
+            path = Path(temp)/'credentials.json'
+            path.write_text(json.dumps(a.new_credentials(old)))
+            panel = a.Panel(dict(credentials=str(path)), FakeStore(secrets.token_urlsafe(32)))
+            first, _ = panel.login('admin', old, 'first')
+            second, _ = panel.login('admin', old, 'second')
+            cookie = a.COOKIE + '=' + first[0]
+            session = panel.session(cookie)
+            data = dict(current_password=old, new_password=new, confirm_password=new)
+            for changes in [dict(current_password='wrong'), dict(new_password='short', confirm_password='short'),
+                            dict(confirm_password='mismatch'), dict(new_password=old, confirm_password=old)]:
+                with self.assertRaises(ValueError):
+                    panel.change_password(session, dict(data, **changes))
+                self.assertIsNotNone(panel.session(cookie))
+            original = json.loads(path.read_text())
+            self.assertTrue(panel.change_password(session, data)['reauthenticate'])
+            self.assertNotIn(new, path.read_text())
+            self.assertNotEqual(original['salt'], json.loads(path.read_text())['salt'])
+            for token in (first[0], second[0]):
+                self.assertIsNone(panel.session(a.COOKIE + '=' + token))
+            self.assertEqual(panel.login('admin', old, 'test')[1], 401)
+            self.assertEqual(panel.login('admin', new, 'test')[1], 200)
+            with self.assertRaises(ValueError):
+                panel.change_password(session, data)
+
+    def test_password_attempt_limit_and_failed_write_preserve_credentials(self):
+        with tempfile.TemporaryDirectory() as temp:
+            password = 'synthetic-current-password-1234'
+            path = Path(temp)/'credentials.json'
+            path.write_text(json.dumps(a.new_credentials(password)))
+            panel = a.Panel(dict(credentials=str(path)), FakeStore(secrets.token_urlsafe(32)))
+            first, _ = panel.login('admin', password, 'first')
+            cookie = a.COOKIE + '=' + first[0]
+            session = panel.session(cookie)
+            data = dict(current_password=password, new_password='synthetic-replacement-1234', confirm_password='synthetic-replacement-1234')
+            original = path.read_bytes()
+            with patch.object(a, 'atomic_write', side_effect=OSError('synthetic write failure')):
+                with self.assertRaises(OSError):
+                    panel.change_password(session, data)
+            self.assertEqual(original, path.read_bytes())
+            self.assertIsNotNone(panel.session(cookie))
+            data['current_password'] = 'wrong'
+            for _ in range(5):
+                with self.assertRaisesRegex(ValueError, '当前密码不正确'):
+                    panel.change_password(session, data)
+            data['current_password'] = password
+            with self.assertRaisesRegex(ValueError, '15 分钟'):
+                panel.change_password(session, data)
 
     def test_login_rate_limit(self):
         panel = a.Panel({}, FakeStore(secrets.token_urlsafe(32)))

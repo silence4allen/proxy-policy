@@ -30,8 +30,8 @@ def password_hash(password, salt):
 
 
 def new_credentials(password):
-    if len(password) < 20:
-        raise ValueError('Password must contain at least 20 characters')
+    if not isinstance(password, str) or not 16 <= len(password) <= 128 or not password.strip():
+        raise ValueError('密码需为 16–128 个字符，可使用长句子')
     salt = secrets.token_hex(16)
     return {'username': 'admin', 'salt': salt, 'hash': password_hash(password, salt)}
 
@@ -109,10 +109,15 @@ class Panel:
         self.sessions = {}
         self.failures = {}
         self.session_lock = threading.Lock()
+        self.auth_lock = threading.RLock()
         self.operation_lock = threading.Lock()
         self.hash_slots = threading.BoundedSemaphore(2)
 
     def login(self, username, password, client):
+        with self.auth_lock:
+            return self._login(username, password, client)
+
+    def _login(self, username, password, client):
         now = time.monotonic()
         with self.session_lock:
             self.failures = {k: [t for t in v if now - t < 900] for k, v in self.failures.items() if v and now - v[-1] < 900}
@@ -138,6 +143,39 @@ class Panel:
                 self.sessions.pop(next(iter(self.sessions)))
             self.sessions[hashlib.sha256(token.encode()).hexdigest()] = {'csrf': csrf, 'expires': now + 3600}
         return (token, csrf), 200
+
+    def change_password(self, session, data):
+        current, password = data.get('current_password'), data.get('new_password')
+        if not isinstance(current, str) or len(current) > 1024:
+            raise ValueError('请填写当前密码')
+        if not isinstance(password, str) or password != data.get('confirm_password'):
+            raise ValueError('两次输入的新密码不一致')
+        if not 16 <= len(password) <= 128 or not password.strip():
+            raise ValueError('新密码需为 16–128 个字符，可使用长句子')
+        with self.auth_lock:
+            now = time.monotonic()
+            with self.session_lock:
+                live = self.sessions.get(session['digest'])
+                if not live or live['expires'] <= now:
+                    raise ValueError('登录已过期，请重新登录')
+                attempts = [t for t in live.get('password_failures', []) if now - t < 900]
+                if len(attempts) >= 5:
+                    raise ValueError('当前密码尝试过多，请 15 分钟后重试')
+            path = Path(self.config['credentials'])
+            credentials = json.loads(path.read_text())
+            if not hmac.compare_digest(password_hash(current, credentials['salt']), credentials['hash']):
+                with self.session_lock:
+                    live['password_failures'] = attempts + [now]
+                raise ValueError('当前密码不正确')
+            if hmac.compare_digest(current.encode(), password.encode()):
+                raise ValueError('新密码需要与当前密码不同')
+            replacement = new_credentials(password)
+            replacement['username'] = credentials['username']
+            atomic_write(path, json.dumps(replacement).encode())
+            with self.session_lock:
+                self.sessions.clear()
+                self.failures.clear()
+        return {'ok': True, 'reauthenticate': True}
 
     def session(self, cookie):
         try:
@@ -326,6 +364,13 @@ def handler(panel):
                     if data.get('confirm') != 'REVOKE_OLD_URL':
                         raise ValueError()
                     self.send(200, panel.change_device('rotate', data))
+                elif path == '/admin/api/password':
+                    try:
+                        result = panel.change_password(session, data)
+                    except ValueError as error:
+                        self.send(400, {'error': str(error)})
+                        return
+                    self.send(200, result, cookie=f'{COOKIE}=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Strict')
                 elif path == '/admin/api/add':
                     self.send(200, panel.change_device('add', data))
                 elif path == '/admin/api/airport':

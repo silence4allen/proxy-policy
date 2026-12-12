@@ -21,7 +21,7 @@ Git 修改仅写入三个 `.json.age` 密文，明文仅在内存处理。公钥
 
 管理操作和定时同步共用文件锁，避免一边轮换一边被旧授权覆盖。如果有同步正在运行，页面会提示稍后重试。Git 保存失败时不撤销旧地址。
 
-管理员密码 hash 和写入 key 放在 `/etc/proxy-policy-admin`，目录 0700、文件 0600；临时 Git index 只保存对象 ID，不包含明文配置。面板监听 `127.0.0.1:8789`，不开放这个端口到公网；Caddy 仅将 `/admin` 与 `/admin/*` 转到它。订阅 endpoint 的 systemd 命名空间禁止访问管理密钥目录和面板 Git 缓存。
+管理员密码 hash 放在 `/var/lib/proxy-policy-admin/credentials.json`，目录 0700、文件 0600；配置和写入 key 留在只读的 `/etc/proxy-policy-admin`；临时 Git index 只保存对象 ID，不包含明文配置。面板监听 `127.0.0.1:8789`，不开放这个端口到公网；Caddy 仅将 `/admin` 与 `/admin/*` 转到它。订阅 endpoint 的 systemd 命名空间禁止访问管理密钥目录和面板 Git 缓存。
 
 页面、API 和二维码均禁止缓存；不加载第三方脚本、统计或二维码服务，响应设置 no-referrer 与防 iframe 策略。Caddy 全局日志删除 request、uri、url 字段，并对 msg/error 中的订阅路径掩码，覆盖普通访问日志之外的反代警告。路由器自身的 OpenClash 下载日志是另一个来源，管理页不会修改它。
 
@@ -30,7 +30,7 @@ Git 修改仅写入三个 `.json.age` 密文，明文仅在内存处理。公钥
 - 程序：`/opt/proxy-policy/admin_service.py`、`web/admin.html`、`web/admin.js`、`web/admin.css`。
 - systemd：`deploy/proxy-policy-admin.service`；使用已有 `proxy-policy` 用户。
 - 配置：`/etc/proxy-policy-admin/panel.json`。
-- 管理密码 hash：`/etc/proxy-policy-admin/credentials.json`，由 `admin_service.new_credentials` 生成，不提交 Git。
+- 管理密码 hash：`/var/lib/proxy-policy-admin/credentials.json`，由 `admin_service.new_credentials` 生成，不提交 Git。
 - Git 缓存：`/var/lib/proxy-policy-admin/vault.git`，只存密文和公钥。
 - HTTPS 示例：`deploy/Caddyfile.admin.example`。
 
@@ -38,13 +38,13 @@ Git 修改仅写入三个 `.json.age` 密文，明文仅在内存处理。公钥
 
 `panel.json` 的字段为：base_url、state、panel_state、vault_url、write_ssh_key、known_hosts、identity、age、credentials、sync_config；分别指向既有 HTTPS 主址、状态目录、独立管理状态、私密 GitHub SSH URL、专用写 key、已校验的 GitHub host key、服务器 age 身份、age 二进制、密码 hash 文件和原同步配置。使用只读 root-owned 程序目录，管理用户仅可写两个状态目录。
 
-运行 17 项合成数据测试，验证 Caddy 配置后再 reload。首次部署只读取和复制已有地址，不自动轮换生产设备。应以合成数据验证旧地址拒绝和新地址可用；真实 Git 写入可只更新不影响地址的加密管理元数据，以确认写权限。
+运行 19 项合成数据测试，验证 Caddy 配置后再 reload。首次部署只读取和复制已有地址，不自动轮换生产设备。应以合成数据验证旧地址拒绝和新地址可用；真实 Git 写入可只更新不影响地址的加密管理元数据，以确认写权限。
 
 ## 本机地址清单
 
 面板启用后，以页面为最新来源。部署时生成的本机 `client-subscriptions.txt` 是初始快照，不会在远程操作后自动更新。原“查看专用订阅地址”脚本应改为打开管理页，避免复制过期地址。
 
-如果需要无服务器本地生成最新配置，先在本机 `git pull --ff-only` 更新加密仓库，再运行原本地脚本；网络不可用时仍可用已有快照。管理员登录信息放在本机受限目录 `%LOCALAPPDATA%/CodexProxyPolicy/management-login.txt`，不放进仓库。
+如果需要无服务器本地生成最新配置，先在本机 `git pull --ff-only` 更新加密仓库，再运行原本地脚本；网络不可用时仍可用已有快照。初始管理员登录信息放在本机受限目录 `%LOCALAPPDATA%/CodexProxyPolicy/management-login.txt`，不放进仓库。
 
 ## 回退与恢复
 
@@ -53,3 +53,14 @@ Git 修改仅写入三个 `.json.age` 密文，明文仅在内存处理。公钥
 回退代码前保留最新授权表，避免旧订阅令牌重新生效。已撤销令牌不应通过旧版本 manifest 回滚重新授权。若怀疑写 key 失窃，先撤销对应 GitHub deploy key 并停止面板；同步只读 keys 可保留。
 
 迁移时独立加密备份管理配置和 write key，或在新机重新生成后登记公钥。主 age 密钥和管理密码都不提交 GitHub。管理密码需要恢复或重设时由服务器管理员通过命令行生成新 hash 并重启面板；当前没有自动邮件找回。
+
+
+## 页面与修改密码
+
+页面分为“设备订阅 / 服务设置 / 账号安全”。地址默认不展开，复制和二维码可直接使用。“管理”内提供地址查看与轮换，轮换需要单独确认。页面适配手机，不使用外部字体、脚本或统计服务。
+
+“账号安全”验证当前密码后接受 16–128 字符的新密码，需二次输入确认；禁止新旧密码相同。使用新的随机 salt 重新计算 scrypt，原子替换 hash 文件后清除全部会话。登录和密码变更共用认证锁，防止旧密码并发登录产生未撤销会话。当前密码验证失败每会话限制为 15 分钟内 5 次；修改失败保留原 hash 和会话。
+
+`POST /admin/api/password` 校验同源 Origin、登录 cookie 和 CSRF，字段为 current_password、new_password、confirm_password。密码不进入 Git、日志或备份明文。管理服务需要写入 hash 所在的状态目录，但 `/etc` 密钥目录保持只读。现有部署升级时，先将原 hash 原样迁移到状态目录并更新 panel.json 的 credentials 路径，再重启面板；不要重置密码或覆盖已有新 hash。
+
+用户自行修改密码后，本机 management-login.txt / .json 仅代表初始密码，不自动更新。修改密码不会轮换设备地址。恢复旧备份时不要覆盖较新的 credentials.json，否则会恢复旧密码。
