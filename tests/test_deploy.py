@@ -27,6 +27,12 @@ class DeploymentTests(unittest.TestCase):
             self.assertIn('reverse_proxy 127.0.0.1:8789',text)
             self.assertNotIn('PUBLIC_IP',text)
             self.assertEqual(json.loads(files['etc/proxy-policy-admin/panel.json'])['base_url'],'https://'+endpoint)
+    def test_existing_https_proxy_uses_origin_port_without_caddy(self):
+        config=self.config('proxy.example.com');config.update(manage_https=False,https_port=8443)
+        files=c.render(config)
+        self.assertNotIn('etc/proxy-policy-https/Caddyfile',files)
+        self.assertEqual(json.loads(files['etc/proxy-policy-admin/panel.json'])['base_url'],'https://proxy.example.com:8443')
+
     def test_invalid_endpoints_rejected(self):
         for endpoint in ['https://proxy.example.com','proxy.example.com/path','example.com;id','192.0.2.999','foo\nbar','localhost','-bad.example.com']:
             with self.subTest(endpoint=endpoint),self.assertRaises(ValueError):self.config(endpoint)

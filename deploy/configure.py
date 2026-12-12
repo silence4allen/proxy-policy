@@ -32,6 +32,13 @@ def load_config(path):
     assets = config.get('assets_dir')
     if not isinstance(assets, str) or not assets.startswith('/') or any(c in assets for c in '\n\r\x00'):
         raise ValueError('assets_dir must be an absolute Linux path')
+    managed = config.get('manage_https', True)
+    port = config.get('https_port', 443)
+    if not isinstance(managed, bool) or type(port) is not int or not 1 <= port <= 65535:
+        raise ValueError('manage_https must be boolean and https_port a valid integer port')
+    if managed and port != 443:
+        raise ValueError('Nonstandard public HTTPS ports require an existing external reverse proxy')
+    config['manage_https'], config['https_port'] = managed, port
     if not isinstance(config.get('enable_admin', True), bool):
         raise ValueError('enable_admin must be boolean')
     if config.get('enable_admin', True):
@@ -51,12 +58,14 @@ def render(config):
         caddy = re.sub(r'\n\ttls \{.*?\n\t\}\n', '\n', caddy, count=1, flags=re.S)
     if not config.get('enable_admin', True):
         caddy = re.sub(r'\n\t@management path /admin /admin/\*\n\thandle @management \{.*?\n\t\}\n', '\n', caddy, count=1, flags=re.S)
-    panel = dict(base_url='https://'+endpoint,state='/var/lib/proxy-policy',panel_state='/var/lib/proxy-policy-admin',
+    origin = 'https://'+endpoint + (':'+str(config.get('https_port',443)) if config.get('https_port',443) != 443 else '')
+    panel = dict(base_url=origin,state='/var/lib/proxy-policy',panel_state='/var/lib/proxy-policy-admin',
                  vault_url=sync['vault_url'],write_ssh_key='/etc/proxy-policy-admin/vault_write_ed25519',
                  known_hosts=sync['known_hosts'],identity=sync['identity'],age=sync['age'],
                  credentials='/var/lib/proxy-policy-admin/credentials.json',sync_config='/etc/proxy-policy/sync.json')
-    files = {'etc/proxy-policy/sync.json': json.dumps(sync,indent=2).encode(),
-             'etc/proxy-policy-https/Caddyfile': caddy.encode()}
+    files = {'etc/proxy-policy/sync.json': json.dumps(sync,indent=2).encode()}
+    if config.get('manage_https',True):
+        files['etc/proxy-policy-https/Caddyfile'] = caddy.encode()
     if config.get('enable_admin', True):
         files['etc/proxy-policy-admin/panel.json'] = json.dumps(panel,indent=2).encode()
     return files
@@ -71,7 +80,7 @@ def main():
     try:
         config = load_config(args.config)
         if args.command == 'values':
-            print(config['endpoint']);print(config['assets_dir']);print('yes' if config.get('enable_admin',True) else 'no')
+            print(config['endpoint']);print(config['assets_dir']);print('yes' if config.get('enable_admin',True) else 'no');print('yes' if config['manage_https'] else 'no')
         elif args.command == 'check':
             print('Configuration valid; HTTPS mode: '+config['endpoint_kind'])
         else:

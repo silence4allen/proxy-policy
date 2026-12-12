@@ -60,7 +60,7 @@ Windows 使用 Python 3.12+ 创建同样的虚拟环境，通过 `.venv\Scripts\
 3. 在下面的部署配置 `endpoint` 填写域名，**不带** `https://`、端口或路径。
 4. 启动 HTTPS 服务后，Caddy 自动申请并续期域名证书。默认使用常规 ACME 证书，不使用 IP 专用的 shortlived profile。
 
-已有网站占用 80/443 时，请使用已有反向代理，并参考 `deploy/Caddyfile.admin.example` 合并路由。不要运行安装器去替换已有网站；安装器会拒绝占用的端口。
+已有网站占用 80/443 时，使用下文的外部 HTTPS 模式。不要替换已有网站或停止其他代理服务。默认模式安装器仍会拒绝占用的端口。
 
 ### 没有域名
 
@@ -109,6 +109,32 @@ sudo bash deploy/install.sh --config /secure/install.json
 ```
 
 `enable_admin=false` 可以只部署订阅服务，此时不需要密码文件，也不生成公网管理路由。安装器安装依赖、专用用户、三类密钥、配置及 systemd 单元，**不会立即启动公网监听或定时任务**，也不修改防火墙。安装失败时先检查原因，不要用删除配置目录的方式绕过已有部署保护。
+
+### 已有 Nginx / HTTPS 入口
+
+在 install.json 增加 `"manage_https": false`；已有入口使用非标准端口时，再设置 `"https_port": 8443`（按实际端口填写，默认 443）。endpoint 仍只填域名或 IPv4。此模式不安装或启动 Caddy，不申请或复制已有站点私钥，只检查所需的环回后端端口。证书的签发与续期由你原有反向代理负责。
+
+在已有的、证书有效的 HTTPS server 块中增加以下路由。先备份并用 `nginx -t` 验证，再 reload；保留现有 location 和其他业务。示例不依赖不安全的在线订阅转换：
+
+```nginx
+location = /admin { proxy_pass http://127.0.0.1:8789; include /etc/nginx/snippets/proxy-policy-headers.conf; }
+location ^~ /admin/ { proxy_pass http://127.0.0.1:8789; include /etc/nginx/snippets/proxy-policy-headers.conf; }
+location ^~ /s/ { proxy_pass http://127.0.0.1:8788; include /etc/nginx/snippets/proxy-policy-headers.conf; }
+```
+
+上面引用的 headers 文件由你创建，内容为：
+
+```nginx
+proxy_set_header Host $http_host;
+proxy_set_header X-Real-IP $remote_addr;
+proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+proxy_set_header X-Forwarded-Proto https;
+proxy_read_timeout 180s;
+access_log off;
+error_log /dev/null;
+```
+
+`error_log /dev/null` 仅作用于这些路由，以免反代错误把完整令牌 URL 写进日志；原站点其他错误日志保持不变。也可以采用等效的严格脱敏日志方案。`enable_admin=false` 时不要添加 /admin 路由。base_url / bootstrap.json 使用同一个 HTTPS origin，例如 `https://proxy.example.com:8443`，无需修改源码。首次启动时跳过 proxy-policy-https.service；不要把内部 8788 / 8789 暴露到公网。
 
 ## 4. 登记服务器公钥
 
@@ -184,7 +210,8 @@ python vault.py --vault /ABSOLUTE/PRIVATE/proxy-vault/private.json.age --identit
 ```sh
 sudo systemctl start proxy-policy-sync.service
 # 上一步成功后才启动公网服务与定时器
-sudo systemctl enable --now proxy-policy.service proxy-policy-https.service
+sudo systemctl enable --now proxy-policy.service
+sudo systemctl enable --now proxy-policy-https.service  # 仅 manage_https=true
 sudo systemctl enable --now proxy-policy-admin.service  # 仅 enable_admin=true
 sudo systemctl enable --now proxy-policy-sync.timer
 systemctl status proxy-policy proxy-policy-https proxy-policy-sync.timer --no-pager
