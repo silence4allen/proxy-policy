@@ -16,7 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import proxy_policy as p
 
 
-def node(name='US 01', server='example.invalid', password='synthetic-only'):
+def node(name='US 01', server='example.invalid', password='demo-node'):
     return dict(name=name, type='trojan', server=server, port=443, password=password)
 
 

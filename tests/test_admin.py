@@ -18,6 +18,11 @@ import admin_service as a
 import proxy_policy as p
 
 
+def demo_pass():
+    """Generate an independent, valid password for each local test account."""
+    return secrets.token_urlsafe(24)
+
+
 class FakeStore:
     def __init__(self, token):
         self.objects = {
@@ -102,7 +107,7 @@ class AdminTests(unittest.TestCase):
 
     def test_login_csrf_origin_and_no_subscription_login(self):
         with tempfile.TemporaryDirectory() as temp:
-            password = 'synthetic-admin-password-1234567890'
+            password = demo_pass()
             path = Path(temp)/'credentials.json'
             path.write_text(json.dumps(a.new_credentials(password)))
             panel = a.Panel(dict(credentials=str(path), base_url='https://example.invalid'), FakeStore(secrets.token_urlsafe(32)))
@@ -128,7 +133,7 @@ class AdminTests(unittest.TestCase):
                 with self.assertRaises(urllib.error.HTTPError) as error:
                     post('logout',{}, {'Cookie':cookie})
                 self.assertEqual(error.exception.code,403); error.exception.close()
-                replacement = 'synthetic-changed-password-987654321'
+                replacement = demo_pass()
                 payload = dict(current_password=password, new_password=replacement, confirm_password=replacement)
                 with self.assertRaises(urllib.error.HTTPError) as error:
                     post('password',payload, {'Cookie':cookie})
@@ -143,7 +148,7 @@ class AdminTests(unittest.TestCase):
 
     def test_password_change_verification_and_session_revocation(self):
         with tempfile.TemporaryDirectory() as temp:
-            old, new = 'synthetic-old-password-1234', 'synthetic-new-password-5678'
+            old, new = demo_pass(), demo_pass()
             path = Path(temp)/'credentials.json'
             path.write_text(json.dumps(a.new_credentials(old)))
             panel = a.Panel(dict(credentials=str(path)), FakeStore(secrets.token_urlsafe(32)))
@@ -170,14 +175,15 @@ class AdminTests(unittest.TestCase):
 
     def test_password_attempt_limit_and_failed_write_preserve_credentials(self):
         with tempfile.TemporaryDirectory() as temp:
-            password = 'synthetic-current-password-1234'
+            password = demo_pass()
             path = Path(temp)/'credentials.json'
             path.write_text(json.dumps(a.new_credentials(password)))
             panel = a.Panel(dict(credentials=str(path)), FakeStore(secrets.token_urlsafe(32)))
             first, _ = panel.login('admin', password, 'first')
             cookie = a.COOKIE + '=' + first[0]
             session = panel.session(cookie)
-            data = dict(current_password=password, new_password='synthetic-replacement-1234', confirm_password='synthetic-replacement-1234')
+            replacement = demo_pass()
+            data = dict(current_password=password, new_password=replacement, confirm_password=replacement)
             original = path.read_bytes()
             with patch.object(a, 'atomic_write', side_effect=OSError('synthetic write failure')):
                 with self.assertRaises(OSError):
@@ -199,7 +205,7 @@ class AdminTests(unittest.TestCase):
             token = secrets.token_urlsafe(32)
             store = FakeStore(token)
             credentials = root/'credentials.json'
-            password = 'synthetic-admin-password-for-qr'
+            password = demo_pass()
             credentials.write_text(json.dumps(a.new_credentials(password)))
             panel = a.Panel(dict(state=temp, credentials=str(credentials), base_url='https://example.invalid'), store)
             authorization = root/'runtime/authorized-devices.json'

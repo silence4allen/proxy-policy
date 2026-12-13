@@ -42,7 +42,7 @@ class DeploymentTests(unittest.TestCase):
         self.assertNotIn('etc/proxy-policy-admin/panel.json',files)
         self.assertNotIn('8789',files['etc/proxy-policy-https/Caddyfile'].decode())
     def test_bootstrap_devices_are_independent_and_ai_unverified(self):
-        source=dict(proxies=[dict(name='US demo',type='trojan',server='example.invalid',port=443,password='synthetic-only')])
+        source=dict(proxies=[dict(name='US demo',type='trojan',server='example.invalid',port=443,password='demo-node')])
         result=v.objects(dict(base_url='https://proxy.example.com'),source)
         devices=result['devices.json.age']['devices'];paths=result['client-links.json.age']['url_paths']
         self.assertEqual(len(devices),5)
