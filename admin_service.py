@@ -257,7 +257,8 @@ class Panel:
                     'remaining_bytes': max(0, total - info.get('upload', 0) - info.get('download', 0)) if total else None,
                     'total_bytes': total or None, 'expiry_unix': info.get('expire') or None,
                     'usage_observed_at': usage.get('observed_at'),
-                    'last_sync': {k: sync.get(k) for k in ('ok', 'attempted_at', 'last_success_at')},
+                    'last_sync': {k: sync.get(k) for k in ('ok', 'attempted_at', 'last_success_at',
+                                                          'ai_review_by', 'ai_missing')},
                     'rotation_mode': 'immediate', 'csrf': None}
 
     def change_device(self, operation, data):

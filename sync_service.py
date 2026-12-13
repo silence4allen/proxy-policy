@@ -7,7 +7,7 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
-from proxy_policy import atomic_write, decrypt_bytes, publish, refresh_sources, validate_devices
+from proxy_policy import MissingAIDefault, atomic_write, decrypt_bytes, publish, refresh_sources, validate_devices
 
 
 def git_snapshot(cache, url, branch, ssh_key, known_hosts):
@@ -77,14 +77,16 @@ def synchronize(config):
             config['core_data'], policy=policy, devices=devices,
             provenance={'policy_commit': policy_rev, 'vault_commit': vault_rev}, require_ai=True)
         atomic_write(status_path, json.dumps({'ok': True, 'attempted_at': attempted,
+            'ai_review_by': manifest.get('ai_review_by'),
             'last_success_at': dt.datetime.now(dt.timezone.utc).isoformat(), 'release': manifest['release']}).encode())
         try:
             prune(runtime, config.get('keep_releases', 24))
         except OSError:
             pass  # Retention failure must not misreport a successful publication.
         return manifest
-    except Exception:
+    except Exception as exc:
         atomic_write(status_path, json.dumps({'ok': False, 'attempted_at': attempted,
+            'ai_review_by': previous.get('ai_review_by'), 'ai_missing': isinstance(exc, MissingAIDefault),
             'last_success_at': previous.get('last_success_at'),
             'error': 'Refresh or validation failed; last good release retained'}).encode())
         raise RuntimeError('Refresh or validation failed; last good release retained') from None

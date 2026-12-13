@@ -9,7 +9,7 @@
 1. 使用两把服务器专用、只读 SSH deploy key，经 GitHub 443 分别拉取 policy `stable` 和 vault `main`。
 2. 只用 `git show` 读取 `policy/policy.json` 和所需密文，不签出、不执行仓库脚本。
 3. 使用服务器独立 age 身份在内存解密，获取主机场实时节点及 `Subscription-Userinfo`。
-4. 生成 Windows、macOS、OpenClash、Android、iOS 五种配置，每种都执行 Mihomo 语法校验；要求至少一个仍在有效期内的 AI 验证候选。
+4. 生成 Windows、macOS、OpenClash、Android、iOS 五种配置，每种都执行 Mihomo 语法校验；要求 AI 默认组（初始为新加坡主备）至少有一个仍在有效期内的已验证节点。
 5. 成功后原子发布 stable 指针，设备授权表、用量快照及规则版本随同切换。失败保留上版并写入脱敏失败状态。
 
 policy 仓库推送 main 后，GitHub Actions 先跑合成数据测试；通过后自动推进 stable 分支。服务器下一轮取得新版规则。程序/依赖更改不会在服务器自动执行，需要单独部署新程序。修改已有 schema 的规则可自动同步，新增未知生成器功能须先升级服务器程序。
@@ -77,7 +77,7 @@ sudo -u proxy-policy /opt/proxy-policy/venv/bin/python /opt/proxy-policy/proxy_p
 
 确认故障源已修复后恢复 timer。规则本身需要回滚时，先在 Git main 还原，测试通过推进 stable，再恢复自动同步。
 
-AI 验证绑定完整节点参数，30 天到期，参数变化后不再自动认可。没有有效候选时同步停止发布并保留旧版，状态标记失败；需要人工确认真实出口及所需服务，再更新验证记录。网络健康探测不能替代真实 AI 功能验收。
+AI 验证绑定完整节点参数，30 天到期，参数变化后不再自动认可。管理页在默认组最早到期前 7 天提示复验。默认组没有有效候选时停止发布并保留旧版（包括旧用量数据），状态标记失败；需要人工确认真实出口及所需服务，再更新验证记录。网络健康探测不能替代真实 AI 功能验收。
 
 ## 备份与迁移
 

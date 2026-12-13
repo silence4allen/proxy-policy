@@ -116,13 +116,18 @@ def refresh_sources(private, require_userinfo=False, opener=None):
     return private
 
 
-def build(private, platform, policy=None):
+class MissingAIDefault(ValueError):
+    """The selected default has no eligible verified nodes."""
+
+
+def build(private, platform, policy=None, *, ai_status=None):
     if platform not in PLATFORMS:
         raise ValueError('Unknown platform')
     policy = copy.deepcopy(policy or json.loads((ROOT / 'policy/policy.json').read_text(encoding='utf-8')))
     groups = policy['proxy-groups']
     reserved = BUILTINS | {g['name'] for g in groups}
     nodes, indexed, seen, ids = [], [], set(), set()
+    valid_until = {}
     today = dt.date.today()
     for source in private['sources']:
         sid = source['id']
@@ -154,6 +159,8 @@ def build(private, platform, policy=None):
                 age = (today - checked).days
                 if record.get('region') == code and code in {'US', 'JP', 'SG'} and 0 <= age <= 30 and record.get('evidence'):
                     verified = True
+                    expiry = checked + dt.timedelta(days=30)
+                    valid_until[name] = max(expiry, valid_until.get(name, expiry))
             node['name'] = name
             nodes.append(node)
             indexed.append((name, code, bool(source.get('standby')), verified))
@@ -166,6 +173,9 @@ def build(private, platform, policy=None):
                 candidates = [n for n, _, standby, verified in indexed if verified and not standby]
             elif selector.startswith('AI-'):
                 candidates = [n for n, c, standby, verified in indexed if c == selector[3:] and verified and not standby]
+                # A reordered upstream subscription must not switch the primary.
+                candidates.sort(key=lambda name: [int(s) if s.isdecimal() else s.casefold()
+                                                  for s in re.split(r'(\d+)', name)])
             else:
                 candidates = [n for n, c, standby, _ in indexed if c == selector and not standby]
             group['proxies'] = candidates or ['REJECT']
@@ -177,6 +187,14 @@ def build(private, platform, policy=None):
     for group in groups:
         if any(n not in references for n in group['proxies']):
             raise ValueError('Unknown group reference')
+    if ai_status is not None:
+        by_name = {g['name']: g['proxies'] for g in groups}
+        default = by_name.get('🤖 人工智能', [None])[0]
+        eligible = {n for n, _, standby, verified in indexed if verified and not standby}
+        selected = by_name.get(default, [])
+        if not selected or not set(selected).issubset(eligible):
+            raise MissingAIDefault('No verified AI default; previous release retained')
+        ai_status['ai_review_by'] = min(valid_until[n] for n in selected).isoformat()
     infrastructure = []
     for node in nodes:
         server = node['server']
@@ -255,9 +273,7 @@ def publish(private, runtime, core, channel='test', core_data=None, policy=None,
         manifest['devices'] = validate_devices(devices)
     try:
         for platform in PLATFORMS:
-            config = build(private, platform, policy)
-            if require_ai and not any(g.get('name', '').startswith('AI-') and g['proxies'] != ['REJECT'] for g in config['proxy-groups']):
-                raise ValueError('No valid AI verification remains; previous release retained')
+            config = build(private, platform, policy, ai_status=manifest if require_ai else None)
             data = yaml.safe_dump(config, allow_unicode=True, sort_keys=False).encode()
             path = stage / (platform + '.yaml')
             atomic_write(path, data)

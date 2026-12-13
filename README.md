@@ -201,14 +201,14 @@ git commit -m "Initialize encrypted configuration"
 git push -u origin main
 ```
 
-初始化器**不会伪造 AI 验证记录**。自动发布需要你实测至少一条美国、日本或新加坡节点的出口及所需 AI 功能，然后按下面步骤写入验证记录、再次提交密文。未验证时首次自动同步会失败；这是预期保护，不能把地区名称当验证结果。
+初始化器**不会伪造 AI 验证记录**。自动发布需要你实测默认组中至少一条节点（初始为新加坡）的出口及所需 AI 功能，然后按下面步骤写入验证记录、再次提交密文。未验证时首次自动同步会失败；这是预期保护，不能把地区名称当验证结果。
 
 ## 6. 记录实际 AI 验证并首次启动
 
 先手动确认节点实际出口和所需服务，再记录（节点名使用机场实际名称）：
 
 ```sh
-python vault.py --vault /ABSOLUTE/PRIVATE/proxy-vault/private.json.age --identity /ABSOLUTE/PRIVATE/owner.agekey --recipient-file /ABSOLUTE/PRIVATE/proxy-vault/recipient.txt verify-ai --source primary --node 'ACTUAL_NODE_NAME' --region US --evidence '实际验收日期、出口地区及通过的功能；不要包含秘密'
+python vault.py --vault /ABSOLUTE/PRIVATE/proxy-vault/private.json.age --identity /ABSOLUTE/PRIVATE/owner.agekey --recipient-file /ABSOLUTE/PRIVATE/proxy-vault/recipient.txt verify-ai --source primary --node 'ACTUAL_NODE_NAME' --region SG --evidence '实际验收日期、出口地区及通过的功能；不要包含秘密'
 ```
 
 验证绑定完整节点参数，30 天到期，凭据或端点变化后需重验。这里只是记录你已完成的验证，不会代替实测。提交更新后的 `private.json.age`。在你 fork 的规则仓库中启用 Actions；测试成功后工作流会创建 / 推进 `stable` 分支。确认两个仓库和服务器 deploy keys 均可用，再在服务器执行：
@@ -229,11 +229,16 @@ systemctl status proxy-policy proxy-policy-https proxy-policy-sync.timer --no-pa
 
 ### AI 节点选择
 
-`🤖 人工智能` 默认选择 `AI-自动优选`，在有效验证记录覆盖的美国、日本、新加坡节点之间自动测速，不再固定美国优先。测速请求 ChatGPT 的未登录会话接口，预期 HTTP 200，每 5 分钟执行一次；100 ms 切换容差减少小幅波动引起的出口变化。美国、日本、新加坡分组仍可手动选择，旧分组名称保留以兼容已有客户端。
+更新订阅后，在客户端检查 `🤖 人工智能` 是否选中 `AI-新加坡主备`。有些客户端会记住旧选择。订阅地址无需更换。
 
-验证记录过期、节点参数变化、备用机场节点及未验证节点都不会自动加入 AI 优选池。HTTP 接口测速只反映可达性与响应时间，不能证明登录、对话生成、所有 AI 厂商的区域支持或手机实际体验。自动切换也无法保证一个登录会话始终保持同一出口，需要固定地区时请手动选地区组。
+- **主备模式**按已验证节点的名称自然排序，例如 01 在 02 前。每 5 分钟检查一次 ChatGPT 未登录会话接口是否返回 HTTP 200。首选节点健康时，即使其他节点更快也继续用首选。首选不可用时改用同组下一条，恢复后优先回到首选。各设备独立探测，切换可能有延迟。
+- **固定节点**可选新加坡、日本或美国手动组，再选一个节点。手动模式下节点故障需自行切换。机场仍可能调整实际出口 IP。接口可达也无法证明账号登录、对话生成或其他服务可用。
+- **更换默认地区**时，在自己仓库的 `policy/policy.json` 中将已验证地区的手动组移至 `🤖 人工智能` 的 `proxies` 首位。需要同地区自动主备时，复制主备组，修改组名和 `selector` 为对应的 `AI-JP` 或 `AI-US`，再把新组放在首位并测试。升级旧服务时也要更新服务器上的生成程序、同步程序和管理页，重启管理服务后再同步。
+- **到期维护**需要在管理页提示的日期前重新实测并更新加密验证记录。管理页在默认组最早的验证到期前 7 天显示提醒。过期、参数变化、备用来源和未经验证的节点均不参与。默认组没有合格节点时，自动发布暂停，所有设备继续取得上一版配置和用量数据。手动选择其他组不会解除发布保护。
 
-升级后在客户端更新订阅，并确认 `🤖 人工智能` 已选中 `AI-自动优选`。客户端可能保留原来的分组选择；更新服务不会代替客户端主动拉取新配置。
+### 常用分流
+
+ChatGPT、Claude、Gemini 等走 AI 组，DeepSeek 直连。Notion、通用身份验证与验证码服务走常规海外策略。Stripe 和国际 PayPal 走海外支付组，默认香港，可手动调整。PayPal 中国默认直连。游戏平台与下载分开，下载域名优先于平台域名。
 
 ### 导入配置
 

@@ -20,7 +20,8 @@
         "🇹🇼 台湾自动",
         "🇯🇵 日本自动",
         "🇺🇸 美国自动",
-        "🇰🇷 韩国自动"
+        "🇰🇷 韩国自动",
+        "🇸🇬 新加坡自动"
       ]
     },
     {
@@ -39,23 +40,37 @@
       "name": "🤖 人工智能",
       "type": "select",
       "proxies": [
-        "AI-自动优选",
-        "AI-新加坡备用",
-        "AI-日本备用",
-        "AI-美国优先"
+        "AI-新加坡主备",
+        "AI-新加坡手动",
+        "AI-日本手动",
+        "AI-美国手动"
       ]
     },
     {
-      "name": "AI-自动优选",
-      "type": "url-test",
+      "name": "AI-新加坡主备",
+      "type": "fallback",
       "url": "https://chatgpt.com/api/auth/session",
       "expected-status": "200",
       "interval": 300,
       "timeout": 5000,
       "lazy": false,
-      "tolerance": 100,
       "empty-fallback": "REJECT",
-      "selector": "AI"
+      "selector": "AI-SG"
+    },
+    {
+      "name": "AI-新加坡手动",
+      "type": "select",
+      "selector": "AI-SG"
+    },
+    {
+      "name": "AI-日本手动",
+      "type": "select",
+      "selector": "AI-JP"
+    },
+    {
+      "name": "AI-美国手动",
+      "type": "select",
+      "selector": "AI-US"
     },
     {
       "name": "🎮 游戏平台",
@@ -175,6 +190,17 @@
       ]
     },
     {
+      "name": "💳 海外支付",
+      "type": "select",
+      "proxies": [
+        "🇭🇰 香港自动",
+        "🇸🇬 新加坡自动",
+        "🇯🇵 日本自动",
+        "🇺🇸 美国自动",
+        "🔒 完全直连"
+      ]
+    },
+    {
       "name": "📥 隐私/BT下载",
       "type": "select",
       "proxies": [
@@ -249,49 +275,14 @@
       ]
     },
     {
-      "name": "AI-美国优先",
-      "type": "url-test",
-      "url": "https://chatgpt.com/api/auth/session",
-      "expected-status": "200",
-      "interval": 300,
-      "timeout": 5000,
-      "lazy": false,
-      "empty-fallback": "REJECT",
-      "selector": "AI-US",
-      "tolerance": 100
-    },
-    {
-      "name": "AI-日本备用",
-      "type": "url-test",
-      "empty-fallback": "REJECT",
-      "selector": "AI-JP",
-      "url": "https://chatgpt.com/api/auth/session",
-      "expected-status": "200",
-      "interval": 300,
-      "timeout": 5000,
-      "lazy": false,
-      "tolerance": 100
-    },
-    {
-      "name": "AI-新加坡备用",
-      "type": "url-test",
-      "empty-fallback": "REJECT",
-      "selector": "AI-SG",
-      "url": "https://chatgpt.com/api/auth/session",
-      "expected-status": "200",
-      "interval": 300,
-      "timeout": 5000,
-      "lazy": false,
-      "tolerance": 100
-    },
-    {
       "name": "Google",
       "type": "select",
       "proxies": [
         "🇭🇰 香港自动",
         "🇹🇼 台湾自动",
         "🇯🇵 日本自动",
-        "🇺🇸 美国自动"
+        "🇺🇸 美国自动",
+        "🇸🇬 新加坡自动"
       ]
     },
     {
@@ -301,7 +292,8 @@
         "🇭🇰 香港自动",
         "🇹🇼 台湾自动",
         "🇯🇵 日本自动",
-        "🇺🇸 美国自动"
+        "🇺🇸 美国自动",
+        "🇸🇬 新加坡自动"
       ]
     },
     {
@@ -311,7 +303,8 @@
         "🇭🇰 香港自动",
         "🇹🇼 台湾自动",
         "🇯🇵 日本自动",
-        "🇺🇸 美国自动"
+        "🇺🇸 美国自动",
+        "🇸🇬 新加坡自动"
       ]
     },
     {
@@ -321,7 +314,8 @@
         "🇭🇰 香港自动",
         "🇹🇼 台湾自动",
         "🇯🇵 日本自动",
-        "🇺🇸 美国自动"
+        "🇺🇸 美国自动",
+        "🇸🇬 新加坡自动"
       ]
     },
     {
@@ -331,7 +325,8 @@
         "🇭🇰 香港自动",
         "🇹🇼 台湾自动",
         "🇯🇵 日本自动",
-        "🇺🇸 美国自动"
+        "🇺🇸 美国自动",
+        "🇸🇬 新加坡自动"
       ]
     },
     {
@@ -341,7 +336,8 @@
         "🇭🇰 香港自动",
         "🇹🇼 台湾自动",
         "🇯🇵 日本自动",
-        "🇺🇸 美国自动"
+        "🇺🇸 美国自动",
+        "🇸🇬 新加坡自动"
       ]
     },
     {
@@ -440,7 +436,7 @@
     "DOMAIN-SUFFIX,claudemcpclient.com,🤖 人工智能",
     "DOMAIN-SUFFIX,claudemcpcontent.com,🤖 人工智能",
     "DOMAIN-SUFFIX,claudeusercontent.com,🤖 人工智能",
-    "DOMAIN,http-intake.logs.us5.datadoghq.com,🤖 人工智能",
+    "DOMAIN,http-intake.logs.us5.datadoghq.com,🐟 漏网之鱼",
     "DOMAIN,o1158394.ingest.us.sentry.io,🤖 人工智能",
     "DOMAIN,servd-anthropic-website.b-cdn.net,🤖 人工智能",
     "DOMAIN-SUFFIX,ant.dev,🤖 人工智能",
@@ -629,38 +625,29 @@
     "DOMAIN-SUFFIX,youmind.ai,🤖 人工智能",
     "DOMAIN-SUFFIX,youmind.com,🤖 人工智能",
     "DOMAIN-SUFFIX,youmind.site,🤖 人工智能",
-    "DOMAIN,browser-intake-datadoghq.com,🤖 人工智能",
-    "DOMAIN,challenges.cloudflare.com,🤖 人工智能",
-    "DOMAIN,forwarder.workos.com,🤖 人工智能",
-    "DOMAIN-SUFFIX,js.stripe.com,🤖 人工智能",
+    "DOMAIN,browser-intake-datadoghq.com,🐟 漏网之鱼",
+    "DOMAIN,challenges.cloudflare.com,🐟 漏网之鱼",
+    "DOMAIN,forwarder.workos.com,🐟 漏网之鱼",
     "DOMAIN,o207216.ingest.sentry.io,🤖 人工智能",
-    "DOMAIN,rum.browser-intake-datadoghq.com,🤖 人工智能",
-    "DOMAIN,setup.workos.com,🤖 人工智能",
+    "DOMAIN,rum.browser-intake-datadoghq.com,🐟 漏网之鱼",
+    "DOMAIN,setup.workos.com,🐟 漏网之鱼",
     "DOMAIN-SUFFIX,featureassets.org,🤖 人工智能",
     "DOMAIN-SUFFIX,featuregates.org,🤖 人工智能",
     "DOMAIN-SUFFIX,gateway.ai.cloudflare.com,🤖 人工智能",
-    "DOMAIN-SUFFIX,intercom.io,🤖 人工智能",
+    "DOMAIN-SUFFIX,intercom.io,🐟 漏网之鱼",
     "DOMAIN-SUFFIX,prodregistryv2.org,🤖 人工智能",
-    "DOMAIN-SUFFIX,statsig.com,🤖 人工智能",
-    "DOMAIN-SUFFIX,statsigapi.net,🤖 人工智能",
+    "DOMAIN-SUFFIX,statsig.com,🐟 漏网之鱼",
+    "DOMAIN-SUFFIX,statsigapi.net,🐟 漏网之鱼",
     "DOMAIN,default.exp-tas.com,🤖 人工智能",
-    "DOMAIN,api.stripe.com,🤖 人工智能",
-    "DOMAIN,billing.stripe.com,🤖 人工智能",
-    "DOMAIN,cdn.workos.com,🤖 人工智能",
-    "DOMAIN,checkout.stripe.com,🤖 人工智能",
-    "DOMAIN,hooks.stripe.com,🤖 人工智能",
-    "DOMAIN,images.workoscdn.com,🤖 人工智能",
-    "DOMAIN,workos.imgix.net,🤖 人工智能",
-    "DOMAIN-SUFFIX,host.livekit.cloud,🤖 人工智能",
-    "DOMAIN-SUFFIX,turn.livekit.cloud,🤖 人工智能",
-    "DOMAIN-SUFFIX,auth0.com,🤖 人工智能",
-    "DOMAIN,gemini.google.com,🤖 人工智能",
-    "DOMAIN,aistudio.google.com,🤖 人工智能",
-    "DOMAIN,generativelanguage.googleapis.com,🤖 人工智能",
-    "DOMAIN,copilot.microsoft.com,🤖 人工智能",
-    "DOMAIN-SUFFIX,notion.so,🤖 人工智能",
-    "DOMAIN-SUFFIX,notion.site,🤖 人工智能",
-    "DOMAIN-SUFFIX,deepseek.com,🤖 人工智能",
+    "DOMAIN,cdn.workos.com,🐟 漏网之鱼",
+    "DOMAIN,images.workoscdn.com,🐟 漏网之鱼",
+    "DOMAIN,workos.imgix.net,🐟 漏网之鱼",
+    "DOMAIN-SUFFIX,host.livekit.cloud,🐟 漏网之鱼",
+    "DOMAIN-SUFFIX,turn.livekit.cloud,🐟 漏网之鱼",
+    "DOMAIN-SUFFIX,auth0.com,🐟 漏网之鱼",
+    "DOMAIN-SUFFIX,notion.so,🐟 漏网之鱼",
+    "DOMAIN-SUFFIX,notion.site,🐟 漏网之鱼",
+    "DOMAIN-SUFFIX,deepseek.com,DIRECT",
     "DOMAIN-SUFFIX,stability.ai,🤖 人工智能",
     "DOMAIN-SUFFIX,huggingface.co,🤖 人工智能",
     "DOMAIN-SUFFIX,replicate.com,🤖 人工智能",
@@ -691,25 +678,15 @@
     "DOMAIN-SUFFIX,steamcdn-a.akamaihd.net,📥 游戏下载",
     "DOMAIN-SUFFIX,steampowered.com.akamaized.net,📥 游戏下载",
     "DOMAIN-SUFFIX,dl.playstation.net,📥 游戏下载",
-    "DOMAIN-SUFFIX,gs2.ww.prod.dl.playstation.net,📥 游戏下载",
     "DOMAIN-SUFFIX,assets1.xboxlive.com,📥 游戏下载",
     "DOMAIN-SUFFIX,dlassets.xboxlive.com,📥 游戏下载",
     "DOMAIN-SUFFIX,cdn.epicgames.com,📥 游戏下载",
     "DOMAIN-SUFFIX,blzstatic.com,📥 游戏下载",
     "DOMAIN-SUFFIX,cdn.blizzard.com,📥 游戏下载",
     "DOMAIN-SUFFIX,cdn.origin.com,📥 游戏下载",
-    "DOMAIN-SUFFIX,eaassets.cdn.origin.com,📥 游戏下载",
     "DOMAIN-SUFFIX,riotcdn.net,📥 游戏下载",
-    "DOMAIN-SUFFIX,galaxy.gog.com,📥 游戏下载",
     "DOMAIN-SUFFIX,nintendo-cdn.com,📥 游戏下载",
     "DOMAIN-SUFFIX,download.ubisoft.com,📥 游戏下载",
-    "DOMAIN-SUFFIX,ubisoft-connect.com,📥 游戏下载",
-    "DOMAIN-KEYWORD,hac.lp1,📥 游戏下载",
-    "DOMAIN-KEYWORD,penne,📥 游戏下载",
-    "DOMAIN-KEYWORD,nncs1,📥 游戏下载",
-    "DOMAIN-KEYWORD,n.n.srv,📥 游戏下载",
-    "DOMAIN-KEYWORD,dragonst,📥 游戏下载",
-    "DOMAIN-KEYWORD,pushmo,📥 游戏下载",
     "DOMAIN-SUFFIX,netflix.com,Netflix",
     "DOMAIN-SUFFIX,netflix.net,Netflix",
     "DOMAIN-SUFFIX,nflxvideo.net,Netflix",
@@ -755,8 +732,6 @@
     "DOMAIN-SUFFIX,quora.com,💬 海外社交",
     "DOMAIN-SUFFIX,garena.tw,🎮 Riot-台服",
     "DOMAIN-SUFFIX,garena.com,🎮 Riot-台服",
-    "DOMAIN-SUFFIX,lol.garena.tw,🎮 Riot-台服",
-    "DOMAIN-SUFFIX,lol.garena.com,🎮 Riot-台服",
     "DOMAIN-SUFFIX,riotgames.com,🎮 游戏平台",
     "DOMAIN-SUFFIX,riotgames.net,🎮 游戏平台",
     "DOMAIN-SUFFIX,steampowered.com,🎮 游戏平台",
@@ -782,7 +757,6 @@
     "DOMAIN-SUFFIX,apple.com,🍏 苹果服务",
     "DOMAIN-SUFFIX,icloud.com,🍏 苹果服务",
     "DOMAIN-SUFFIX,icloud.com.cn,🍏 苹果服务",
-    "DOMAIN-SUFFIX,itunes.apple.com,🍏 苹果服务",
     "DOMAIN-SUFFIX,mzstatic.com,🍏 苹果服务",
     "DOMAIN-SUFFIX,aaplimg.com,🍏 苹果服务",
     "DOMAIN-SUFFIX,microsoft.com,💻 微软服务",
@@ -808,9 +782,11 @@
     "DOMAIN-SUFFIX,rust-lang.org,👨‍💻 开发工具",
     "DOMAIN-SUFFIX,golang.org,👨‍💻 开发工具",
     "DOMAIN-SUFFIX,stackoverflow.com,👨‍💻 开发工具",
-    "DOMAIN-SUFFIX,paypal.com,💳 金融支付",
+    "DOMAIN-SUFFIX,stripe.com,💳 海外支付",
+    "DOMAIN-SUFFIX,stripe.network,💳 海外支付",
+    "DOMAIN-SUFFIX,paypalobjects.com,💳 海外支付",
+    "DOMAIN-SUFFIX,paypal.com,💳 海外支付",
     "DOMAIN-SUFFIX,paypal.cn,💳 金融支付",
-    "DOMAIN-KEYWORD,paypal,💳 金融支付",
     "DOMAIN-KEYWORD,torrent,📥 隐私/BT下载",
     "DOMAIN-SUFFIX,utorrent.com,📥 隐私/BT下载",
     "DOMAIN-SUFFIX,qbittorrent.org,📥 隐私/BT下载",
@@ -819,9 +795,6 @@
     "DOMAIN-SUFFIX,googleapis.com,Google",
     "DOMAIN-SUFFIX,gstatic.com,Google",
     "DOMAIN-SUFFIX,googleusercontent.com,Google",
-    "DOMAIN-SUFFIX,apple.com,DIRECT",
-    "DOMAIN-SUFFIX,icloud.com,DIRECT",
-    "DOMAIN-SUFFIX,microsoft.com,DIRECT",
     "DOMAIN-SUFFIX,windowsupdate.com,DIRECT",
     "DOMAIN-SUFFIX,snssdk.com,DIRECT",
     "DOMAIN-SUFFIX,pstatp.com,DIRECT",
@@ -850,7 +823,6 @@
     "DOMAIN-SUFFIX,bdimg.com,DIRECT",
     "DOMAIN-SUFFIX,qq.com,DIRECT",
     "DOMAIN-SUFFIX,tencent.com,DIRECT",
-    "DOMAIN-SUFFIX,weixin.qq.com,DIRECT",
     "DOMAIN-SUFFIX,wechat.com,DIRECT",
     "DOMAIN-SUFFIX,qqmail.com,DIRECT",
     "DOMAIN-SUFFIX,taobao.com,DIRECT",
@@ -885,8 +857,6 @@
     "DOMAIN-SUFFIX,163.com,DIRECT",
     "DOMAIN-SUFFIX,126.com,DIRECT",
     "DOMAIN-SUFFIX,netease.com,DIRECT",
-    "DOMAIN-SUFFIX,sina.com.cn,DIRECT",
-    "DOMAIN-SUFFIX,sinaimg.cn,DIRECT",
     "DOMAIN-SUFFIX,weibo.com,DIRECT",
     "DOMAIN-SUFFIX,sohu.com,DIRECT",
     "DOMAIN-SUFFIX,zhihu.com,DIRECT",
@@ -903,8 +873,6 @@
     "DOMAIN-SUFFIX,honor.com,DIRECT",
     "DOMAIN-SUFFIX,oppo.com,DIRECT",
     "DOMAIN-SUFFIX,vivo.com,DIRECT",
-    "DOMAIN-SUFFIX,lenovo.com.cn,DIRECT",
-    "DOMAIN-SUFFIX,360.cn,DIRECT",
     "DOMAIN-SUFFIX,so.com,DIRECT",
     "DOMAIN-SUFFIX,58.com,DIRECT",
     "DOMAIN-SUFFIX,ganji.com,DIRECT",
@@ -912,7 +880,6 @@
     "DOMAIN-SUFFIX,lianjia.com,DIRECT",
     "DOMAIN-SUFFIX,anjuke.com,DIRECT",
     "DOMAIN-SUFFIX,fang.com,DIRECT",
-    "DOMAIN-SUFFIX,autohome.com.cn,DIRECT",
     "DOMAIN-SUFFIX,bitauto.com,DIRECT",
     "DOMAIN-SUFFIX,dongchedi.com,DIRECT",
     "DOMAIN-SUFFIX,meituan.com,DIRECT",
@@ -922,30 +889,19 @@
     "DOMAIN-SUFFIX,cainiao.com,DIRECT",
     "DOMAIN-SUFFIX,ctrip.com,DIRECT",
     "DOMAIN-SUFFIX,qunar.com,DIRECT",
-    "DOMAIN-SUFFIX,12306.cn,DIRECT",
     "DOMAIN-SUFFIX,didiglobal.com,DIRECT",
     "DOMAIN-SUFFIX,xiaojukeji.com,DIRECT",
     "DOMAIN-SUFFIX,amap.com,DIRECT",
     "DOMAIN-SUFFIX,autonavi.com,DIRECT",
-    "DOMAIN-SUFFIX,gov.cn,DIRECT",
-    "DOMAIN-SUFFIX,edu.cn,DIRECT",
-    "DOMAIN-SUFFIX,people.com.cn,DIRECT",
     "DOMAIN-SUFFIX,xinhuanet.com,DIRECT",
     "DOMAIN-SUFFIX,cctv.com,DIRECT",
-    "DOMAIN-SUFFIX,chinadaily.com.cn,DIRECT",
     "DOMAIN-SUFFIX,cmbchina.com,DIRECT",
-    "DOMAIN-SUFFIX,icbc.com.cn,DIRECT",
     "DOMAIN-SUFFIX,ccb.com,DIRECT",
-    "DOMAIN-SUFFIX,boc.cn,DIRECT",
     "DOMAIN-SUFFIX,abchina.com,DIRECT",
     "DOMAIN-SUFFIX,unionpay.com,DIRECT",
     "DOMAIN-SUFFIX,eastmoney.com,DIRECT",
-    "DOMAIN-SUFFIX,10jqka.com.cn,DIRECT",
     "DOMAIN-SUFFIX,hexun.com,DIRECT",
-    "DOMAIN-SUFFIX,jrj.com.cn,DIRECT",
     "DOMAIN-SUFFIX,sf-express.com,DIRECT",
-    "DOMAIN-SUFFIX,ems.com.cn,DIRECT",
-    "DOMAIN-SUFFIX,chinapost.com.cn,DIRECT",
     "DOMAIN-SUFFIX,qiniu.com,DIRECT",
     "DOMAIN-SUFFIX,qiniucdn.com,DIRECT",
     "DOMAIN-SUFFIX,upyun.com,DIRECT",
@@ -953,5 +909,5 @@
     "GEOIP,CN,DIRECT,no-resolve",
     "MATCH,🐟 漏网之鱼"
   ],
-  "version": "2026.12.13.1"
+  "version": "2026.12.13.2"
 }

@@ -41,23 +41,23 @@ class PolicyTests(unittest.TestCase):
         for g in config['proxy-groups']:
             self.assertTrue(g['proxies'])
         self.assertEqual(group(config, '🇭🇰 香港自动')['proxies'], ['REJECT'])
-        self.assertEqual(group(config, 'AI-美国优先')['proxies'], ['REJECT'])
-        self.assertEqual(group(config, 'AI-自动优选')['proxies'], ['REJECT'])
+        self.assertEqual(group(config, 'AI-美国手动')['proxies'], ['REJECT'])
+        self.assertEqual(group(config, 'AI-新加坡主备')['proxies'], ['REJECT'])
 
     def test_ai_verification_identity_expiry_and_standby(self):
         n = node()
         v = private([n, node('HK 1', 'hk.invalid')])
         record = dict(fingerprint=p.fingerprint(n), region='US', checked_at=dt.date.today().isoformat(), evidence='synthetic test')
         v['sources'][0]['ai_verified'] = [record]
-        self.assertEqual(group(p.build(v, 'windows'), 'AI-美国优先')['proxies'], ['primary::US 01'])
+        self.assertEqual(group(p.build(v, 'windows'), 'AI-美国手动')['proxies'], ['primary::US 01'])
         changed = copy.deepcopy(v)
         changed['sources'][0]['proxies'][0]['password'] = 'rotated'
-        self.assertEqual(group(p.build(changed, 'windows'), 'AI-美国优先')['proxies'], ['REJECT'])
+        self.assertEqual(group(p.build(changed, 'windows'), 'AI-美国手动')['proxies'], ['REJECT'])
         record['checked_at'] = (dt.date.today() - dt.timedelta(days=31)).isoformat()
-        self.assertEqual(group(p.build(v, 'windows'), 'AI-美国优先')['proxies'], ['REJECT'])
+        self.assertEqual(group(p.build(v, 'windows'), 'AI-美国手动')['proxies'], ['REJECT'])
         record['checked_at'] = dt.date.today().isoformat()
         v['sources'][0]['standby'] = True
-        self.assertEqual(group(p.build(v, 'windows'), 'AI-美国优先')['proxies'], ['REJECT'])
+        self.assertEqual(group(p.build(v, 'windows'), 'AI-美国手动')['proxies'], ['REJECT'])
 
     def test_dedup_and_namespaces(self):
         v = private([node(), node('renamed')])
@@ -88,34 +88,69 @@ class PolicyTests(unittest.TestCase):
         self.assertLess(index('AppleTV+'), index('🍏 苹果服务'))
         self.assertEqual(group(config, '💳 金融支付')['proxies'][0], '🔒 完全直连')
         ai = group(config, '🤖 人工智能')
-        self.assertEqual(ai['proxies'][0], 'AI-自动优选')
+        self.assertEqual(ai['proxies'][0], 'AI-新加坡主备')
         self.assertEqual(ai['type'], 'select')
         self.assertFalse(any(r.startswith(('DOMAIN-SUFFIX,steamcommunity.com,DIRECT', 'DOMAIN-SUFFIX,steampowered.com,DIRECT')) for r in rules))
 
-    def test_ai_auto_pool_checks_all_verified_regions_without_nested_priority(self):
+    def test_ai_default_only_uses_verified_sg_in_stable_order(self):
         nodes = [node('US 1', 'us.invalid'), node('JP 1', 'jp.invalid'),
-                 node('SG 1', 'sg.invalid'), node('SG unverified', 'unknown.invalid')]
+                 node('SG 02', 'second.invalid'), node('SG 01', 'first.invalid'),
+                 node('SG unverified', 'unknown.invalid')]
         value = private(nodes)
-        value['sources'][0]['ai_verified'] = [
-            dict(fingerprint=p.fingerprint(n), region=code,
-                 checked_at=dt.date.today().isoformat(), evidence='synthetic test')
-            for n, code in zip(nodes, ['US', 'JP', 'SG'])]
+        today = dt.date.today()
+        records = [dict(fingerprint=p.fingerprint(n), region=code,
+                        checked_at=(today - dt.timedelta(days=i)).isoformat(), evidence='synthetic test')
+                   for i, (n, code) in enumerate(zip(nodes, ['US', 'JP', 'SG', 'SG']))]
+        value['sources'][0]['ai_verified'] = records
         for platform in p.PLATFORMS:
-            config = p.build(value, platform)
-            auto = group(config, 'AI-自动优选')
-            self.assertEqual(auto['proxies'], ['primary::US 1', 'primary::JP 1', 'primary::SG 1'])
-            self.assertEqual(auto['type'], 'url-test')
+            status = {}
+            config = p.build(value, platform, ai_status=status)
+            auto = group(config, 'AI-新加坡主备')
+            self.assertEqual(auto['proxies'], ['primary::SG 01', 'primary::SG 02'])
+            self.assertEqual(auto['type'], 'fallback')
             self.assertEqual(auto['url'], 'https://chatgpt.com/api/auth/session')
             self.assertEqual(auto['expected-status'], '200')
-            self.assertGreaterEqual(auto['tolerance'], 100)
             self.assertFalse(auto['lazy'])
-            self.assertEqual(group(config, 'AI-日本备用')['type'], 'url-test')
+            self.assertNotIn('tolerance', auto)
+            self.assertEqual(status['ai_review_by'], (today + dt.timedelta(days=27)).isoformat())
+            for name in group(config, '🤖 人工智能')['proxies'][1:]:
+                self.assertEqual(group(config, name)['type'], 'select')
+        records[3]['checked_at'] = (today - dt.timedelta(days=31)).isoformat()
+        self.assertEqual(group(p.build(value, 'android', ai_status={}), 'AI-新加坡主备')['proxies'],
+                         ['primary::SG 02'])
+        records[2]['checked_at'] = records[3]['checked_at']
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / 'stable.json').write_text('previous')
+            with self.assertRaises(p.MissingAIDefault):
+                p.publish(value, root, root / 'unused', 'stable', require_ai=True)
+            self.assertEqual((root / 'stable.json').read_text(), 'previous')
+        custom = json.loads((p.ROOT / 'policy/policy.json').read_bytes())
+        group(custom, '🤖 人工智能')['proxies'].insert(0, group(custom, '🤖 人工智能')['proxies'].pop())
+        p.build(value, 'android', custom, ai_status={})
         value['sources'][0]['standby'] = True
-        self.assertEqual(group(p.build(value, 'android'), 'AI-自动优选')['proxies'], ['REJECT'])
-        value['sources'][0]['standby'] = False
-        for record in value['sources'][0]['ai_verified']:
-            record['checked_at'] = (dt.date.today() - dt.timedelta(days=31)).isoformat()
-        self.assertEqual(group(p.build(value, 'android'), 'AI-自动优选')['proxies'], ['REJECT'])
+        with self.assertRaises(p.MissingAIDefault):
+            p.build(value, 'android', custom, ai_status={})
+
+    def test_shared_services_payments_and_downloads(self):
+        rules = p.build(private([]), 'android')['rules']
+        seen = set()
+        suffixes = set()
+        for rule in rules:
+            if not rule.startswith(('DOMAIN,', 'DOMAIN-SUFFIX,')):
+                continue
+            kind, domain, target = rule.split(',')
+            self.assertNotIn((kind, domain), seen)
+            self.assertFalse(any(domain == s or domain.endswith('.' + s) for s in suffixes), rule)
+            seen.add((kind, domain))
+            if kind == 'DOMAIN-SUFFIX':
+                suffixes.add(domain)
+        for rule in ['DOMAIN-SUFFIX,chatgpt.com,🤖 人工智能', 'DOMAIN-SUFFIX,deepseek.com,DIRECT',
+                     'DOMAIN-SUFFIX,notion.so,🐟 漏网之鱼', 'DOMAIN,challenges.cloudflare.com,🐟 漏网之鱼',
+                     'DOMAIN-SUFFIX,stripe.com,💳 海外支付', 'DOMAIN-SUFFIX,paypal.com,💳 海外支付',
+                     'DOMAIN-SUFFIX,paypal.cn,💳 金融支付', 'DOMAIN-SUFFIX,galaxy.gog.com,🎮 游戏平台',
+                     'DOMAIN-SUFFIX,dl.playstation.net,📥 游戏下载']:
+            self.assertIn(rule, rules)
 
     def test_failed_build_keeps_previous(self):
         with tempfile.TemporaryDirectory() as directory:
