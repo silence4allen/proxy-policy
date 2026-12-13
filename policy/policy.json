@@ -1,191 +1,81 @@
 {
   "proxy-groups": [
     {
-      "name": "🐟 漏网之鱼",
+      "name": "🌐 节点选择",
       "type": "select",
       "proxies": [
         "🇭🇰 香港自动",
-        "🇯🇵 日本自动",
         "🇸🇬 新加坡自动",
+        "🇯🇵 日本自动",
+        "🇹🇼 台湾自动",
+        "🇰🇷 韩国自动",
         "🇺🇸 美国自动",
         "手动备用",
-        "🔒 完全直连"
-      ]
-    },
-    {
-      "name": "🎬 国际流媒体",
-      "type": "select",
-      "proxies": [
-        "🇭🇰 香港自动",
-        "🇹🇼 台湾自动",
-        "🇯🇵 日本自动",
-        "🇺🇸 美国自动",
-        "🇰🇷 韩国自动",
-        "🇸🇬 新加坡自动"
-      ]
-    },
-    {
-      "name": "💬 海外社交",
-      "type": "select",
-      "proxies": [
-        "🇭🇰 香港自动",
-        "🇯🇵 日本自动",
-        "🇺🇸 美国自动",
-        "🇹🇼 台湾自动",
-        "🇰🇷 韩国自动",
-        "🔒 完全直连"
+        "DIRECT"
       ]
     },
     {
       "name": "🤖 人工智能",
       "type": "select",
       "proxies": [
-        "AI-新加坡主备",
-        "AI-新加坡手动",
-        "AI-日本手动",
-        "AI-美国手动"
+        "AI-新加坡主备"
+      ],
+      "append-verified-regions": [
+        "SG",
+        "JP",
+        "US"
       ]
     },
     {
-      "name": "AI-新加坡主备",
-      "type": "fallback",
-      "url": "https://chatgpt.com/api/auth/session",
-      "expected-status": "200",
-      "interval": 300,
-      "timeout": 5000,
-      "lazy": false,
-      "empty-fallback": "REJECT",
-      "selector": "AI-SG"
+      "name": "🎬 国际流媒体",
+      "type": "select",
+      "proxies": [
+        "🌐 节点选择",
+        "🇭🇰 香港自动",
+        "🇸🇬 新加坡自动",
+        "🇯🇵 日本自动",
+        "🇹🇼 台湾自动",
+        "🇰🇷 韩国自动",
+        "🇺🇸 美国自动"
+      ]
     },
     {
-      "name": "AI-新加坡手动",
+      "name": "🇺🇸 美区服务",
       "type": "select",
-      "selector": "AI-SG"
-    },
-    {
-      "name": "AI-日本手动",
-      "type": "select",
-      "selector": "AI-JP"
-    },
-    {
-      "name": "AI-美国手动",
-      "type": "select",
-      "selector": "AI-US"
+      "proxies": [
+        "🇺🇸 美国自动",
+        "🇯🇵 日本自动",
+        "🇭🇰 香港自动",
+        "🇸🇬 新加坡自动",
+        "🇹🇼 台湾自动",
+        "🇰🇷 韩国自动"
+      ]
     },
     {
       "name": "🎮 游戏平台",
       "type": "select",
       "proxies": [
+        "🌐 节点选择",
         "🇭🇰 香港自动",
+        "🇸🇬 新加坡自动",
         "🇯🇵 日本自动",
-        "🇰🇷 韩国自动",
         "🇹🇼 台湾自动",
+        "🇰🇷 韩国自动",
         "🇺🇸 美国自动",
-        "🔒 完全直连"
+        "DIRECT"
       ]
     },
     {
       "name": "📥 游戏下载",
       "type": "select",
       "proxies": [
-        "🔒 完全直连",
+        "DIRECT",
+        "🌐 节点选择",
         "🇭🇰 香港自动",
+        "🇸🇬 新加坡自动",
         "🇯🇵 日本自动",
-        "🇰🇷 韩国自动",
         "🇹🇼 台湾自动",
-        "🇺🇸 美国自动"
-      ]
-    },
-    {
-      "name": "🎮 Riot-日服",
-      "type": "select",
-      "proxies": [
-        "🇯🇵 日本自动",
-        "🇭🇰 香港自动",
         "🇰🇷 韩国自动",
-        "🇹🇼 台湾自动",
-        "🇺🇸 美国自动",
-        "🔒 完全直连"
-      ]
-    },
-    {
-      "name": "🎮 Riot-韩服",
-      "type": "select",
-      "proxies": [
-        "🇰🇷 韩国自动",
-        "🇯🇵 日本自动",
-        "🇭🇰 香港自动",
-        "🇹🇼 台湾自动",
-        "🇺🇸 美国自动",
-        "🔒 完全直连"
-      ]
-    },
-    {
-      "name": "🎮 Riot-台服",
-      "type": "select",
-      "proxies": [
-        "🇹🇼 台湾自动",
-        "🇭🇰 香港自动",
-        "🇯🇵 日本自动",
-        "🇰🇷 韩国自动",
-        "🇺🇸 美国自动",
-        "🔒 完全直连"
-      ]
-    },
-    {
-      "name": "🎮 Riot-美服",
-      "type": "select",
-      "proxies": [
-        "🇺🇸 美国自动",
-        "🇭🇰 香港自动",
-        "🇯🇵 日本自动",
-        "🇰🇷 韩国自动",
-        "🇹🇼 台湾自动",
-        "🔒 完全直连"
-      ]
-    },
-    {
-      "name": "🍏 苹果服务",
-      "type": "select",
-      "proxies": [
-        "🔒 完全直连",
-        "🇭🇰 香港自动",
-        "🇹🇼 台湾自动",
-        "🇯🇵 日本自动",
-        "🇰🇷 韩国自动",
-        "🇺🇸 美国自动"
-      ]
-    },
-    {
-      "name": "💻 微软服务",
-      "type": "select",
-      "proxies": [
-        "🔒 完全直连",
-        "🇭🇰 香港自动",
-        "🇹🇼 台湾自动",
-        "🇯🇵 日本自动",
-        "🇰🇷 韩国自动",
-        "🇺🇸 美国自动"
-      ]
-    },
-    {
-      "name": "👨‍💻 开发工具",
-      "type": "select",
-      "proxies": [
-        "🇭🇰 香港自动",
-        "🇹🇼 台湾自动",
-        "🇯🇵 日本自动",
-        "🇰🇷 韩国自动",
-        "🇺🇸 美国自动",
-        "🔒 完全直连"
-      ]
-    },
-    {
-      "name": "💳 金融支付",
-      "type": "select",
-      "proxies": [
-        "🔒 完全直连",
-        "🇭🇰 香港自动",
         "🇺🇸 美国自动"
       ]
     },
@@ -197,19 +87,7 @@
         "🇸🇬 新加坡自动",
         "🇯🇵 日本自动",
         "🇺🇸 美国自动",
-        "🔒 完全直连"
-      ]
-    },
-    {
-      "name": "📥 隐私/BT下载",
-      "type": "select",
-      "proxies": [
-        "🔒 完全直连",
-        "🇭🇰 香港自动",
-        "🇯🇵 日本自动",
-        "🇺🇸 美国自动",
-        "🇹🇼 台湾自动",
-        "🇰🇷 韩国自动"
+        "DIRECT"
       ]
     },
     {
@@ -221,161 +99,8 @@
       "lazy": true,
       "tolerance": 30,
       "empty-fallback": "REJECT",
-      "selector": "HK"
-    },
-    {
-      "name": "🇹🇼 台湾自动",
-      "type": "url-test",
-      "url": "https://www.google.com/generate_204",
-      "interval": 600,
-      "timeout": 5000,
-      "lazy": true,
-      "tolerance": 0,
-      "empty-fallback": "REJECT",
-      "selector": "TW"
-    },
-    {
-      "name": "🇯🇵 日本自动",
-      "type": "url-test",
-      "url": "https://www.google.com/generate_204",
-      "interval": 600,
-      "timeout": 5000,
-      "lazy": true,
-      "tolerance": 0,
-      "empty-fallback": "REJECT",
-      "selector": "JP"
-    },
-    {
-      "name": "🇰🇷 韩国自动",
-      "type": "url-test",
-      "url": "https://www.google.com/generate_204",
-      "interval": 600,
-      "timeout": 5000,
-      "lazy": true,
-      "tolerance": 0,
-      "empty-fallback": "REJECT",
-      "selector": "KR"
-    },
-    {
-      "name": "🇺🇸 美国自动",
-      "type": "url-test",
-      "url": "https://www.google.com/generate_204",
-      "interval": 600,
-      "timeout": 5000,
-      "lazy": true,
-      "tolerance": 0,
-      "empty-fallback": "REJECT",
-      "selector": "US"
-    },
-    {
-      "name": "🔒 完全直连",
-      "type": "select",
-      "proxies": [
-        "DIRECT"
-      ]
-    },
-    {
-      "name": "Google",
-      "type": "select",
-      "proxies": [
-        "🇭🇰 香港自动",
-        "🇹🇼 台湾自动",
-        "🇯🇵 日本自动",
-        "🇺🇸 美国自动",
-        "🇸🇬 新加坡自动"
-      ]
-    },
-    {
-      "name": "YouTube",
-      "type": "select",
-      "proxies": [
-        "🇭🇰 香港自动",
-        "🇹🇼 台湾自动",
-        "🇯🇵 日本自动",
-        "🇺🇸 美国自动",
-        "🇸🇬 新加坡自动"
-      ]
-    },
-    {
-      "name": "Netflix",
-      "type": "select",
-      "proxies": [
-        "🇭🇰 香港自动",
-        "🇹🇼 台湾自动",
-        "🇯🇵 日本自动",
-        "🇺🇸 美国自动",
-        "🇸🇬 新加坡自动"
-      ]
-    },
-    {
-      "name": "Disney+",
-      "type": "select",
-      "proxies": [
-        "🇭🇰 香港自动",
-        "🇹🇼 台湾自动",
-        "🇯🇵 日本自动",
-        "🇺🇸 美国自动",
-        "🇸🇬 新加坡自动"
-      ]
-    },
-    {
-      "name": "PrimeVideo",
-      "type": "select",
-      "proxies": [
-        "🇭🇰 香港自动",
-        "🇹🇼 台湾自动",
-        "🇯🇵 日本自动",
-        "🇺🇸 美国自动",
-        "🇸🇬 新加坡自动"
-      ]
-    },
-    {
-      "name": "AppleTV+",
-      "type": "select",
-      "proxies": [
-        "🇭🇰 香港自动",
-        "🇹🇼 台湾自动",
-        "🇯🇵 日本自动",
-        "🇺🇸 美国自动",
-        "🇸🇬 新加坡自动"
-      ]
-    },
-    {
-      "name": "音乐",
-      "type": "select",
-      "proxies": [
-        "🇭🇰 香港自动",
-        "🇹🇼 台湾自动",
-        "🇯🇵 日本自动",
-        "🇺🇸 美国自动"
-      ]
-    },
-    {
-      "name": "美区流媒体",
-      "type": "select",
-      "proxies": [
-        "🇺🇸 美国自动",
-        "🇯🇵 日本自动",
-        "🇭🇰 香港自动",
-        "🇹🇼 台湾自动"
-      ]
-    },
-    {
-      "name": "TikTok",
-      "type": "select",
-      "proxies": [
-        "🇺🇸 美国自动",
-        "🇯🇵 日本自动",
-        "🇸🇬 新加坡自动"
-      ]
-    },
-    {
-      "name": "OneDrive",
-      "type": "select",
-      "proxies": [
-        "🔒 完全直连",
-        "🇭🇰 香港自动"
-      ]
+      "selector": "HK",
+      "hidden": true
     },
     {
       "name": "🇸🇬 新加坡自动",
@@ -386,7 +111,68 @@
       "lazy": true,
       "tolerance": 0,
       "empty-fallback": "REJECT",
-      "selector": "SG"
+      "selector": "SG",
+      "hidden": true
+    },
+    {
+      "name": "🇯🇵 日本自动",
+      "type": "url-test",
+      "url": "https://www.google.com/generate_204",
+      "interval": 600,
+      "timeout": 5000,
+      "lazy": true,
+      "tolerance": 0,
+      "empty-fallback": "REJECT",
+      "selector": "JP",
+      "hidden": true
+    },
+    {
+      "name": "🇹🇼 台湾自动",
+      "type": "url-test",
+      "url": "https://www.google.com/generate_204",
+      "interval": 600,
+      "timeout": 5000,
+      "lazy": true,
+      "tolerance": 0,
+      "empty-fallback": "REJECT",
+      "selector": "TW",
+      "hidden": true
+    },
+    {
+      "name": "🇰🇷 韩国自动",
+      "type": "url-test",
+      "url": "https://www.google.com/generate_204",
+      "interval": 600,
+      "timeout": 5000,
+      "lazy": true,
+      "tolerance": 0,
+      "empty-fallback": "REJECT",
+      "selector": "KR",
+      "hidden": true
+    },
+    {
+      "name": "🇺🇸 美国自动",
+      "type": "url-test",
+      "url": "https://www.google.com/generate_204",
+      "interval": 600,
+      "timeout": 5000,
+      "lazy": true,
+      "tolerance": 0,
+      "empty-fallback": "REJECT",
+      "selector": "US",
+      "hidden": true
+    },
+    {
+      "name": "AI-新加坡主备",
+      "type": "fallback",
+      "url": "https://chatgpt.com/api/auth/session",
+      "expected-status": "200",
+      "interval": 300,
+      "timeout": 5000,
+      "lazy": false,
+      "empty-fallback": "REJECT",
+      "selector": "AI-SG",
+      "hidden": true
     },
     {
       "name": "手动备用",
@@ -436,7 +222,7 @@
     "DOMAIN-SUFFIX,claudemcpclient.com,🤖 人工智能",
     "DOMAIN-SUFFIX,claudemcpcontent.com,🤖 人工智能",
     "DOMAIN-SUFFIX,claudeusercontent.com,🤖 人工智能",
-    "DOMAIN,http-intake.logs.us5.datadoghq.com,🐟 漏网之鱼",
+    "DOMAIN,http-intake.logs.us5.datadoghq.com,🌐 节点选择",
     "DOMAIN,o1158394.ingest.us.sentry.io,🤖 人工智能",
     "DOMAIN,servd-anthropic-website.b-cdn.net,🤖 人工智能",
     "DOMAIN-SUFFIX,ant.dev,🤖 人工智能",
@@ -625,55 +411,55 @@
     "DOMAIN-SUFFIX,youmind.ai,🤖 人工智能",
     "DOMAIN-SUFFIX,youmind.com,🤖 人工智能",
     "DOMAIN-SUFFIX,youmind.site,🤖 人工智能",
-    "DOMAIN,browser-intake-datadoghq.com,🐟 漏网之鱼",
-    "DOMAIN,challenges.cloudflare.com,🐟 漏网之鱼",
-    "DOMAIN,forwarder.workos.com,🐟 漏网之鱼",
+    "DOMAIN,browser-intake-datadoghq.com,🌐 节点选择",
+    "DOMAIN,challenges.cloudflare.com,🌐 节点选择",
+    "DOMAIN,forwarder.workos.com,🌐 节点选择",
     "DOMAIN,o207216.ingest.sentry.io,🤖 人工智能",
-    "DOMAIN,rum.browser-intake-datadoghq.com,🐟 漏网之鱼",
-    "DOMAIN,setup.workos.com,🐟 漏网之鱼",
+    "DOMAIN,rum.browser-intake-datadoghq.com,🌐 节点选择",
+    "DOMAIN,setup.workos.com,🌐 节点选择",
     "DOMAIN-SUFFIX,featureassets.org,🤖 人工智能",
     "DOMAIN-SUFFIX,featuregates.org,🤖 人工智能",
     "DOMAIN-SUFFIX,gateway.ai.cloudflare.com,🤖 人工智能",
-    "DOMAIN-SUFFIX,intercom.io,🐟 漏网之鱼",
+    "DOMAIN-SUFFIX,intercom.io,🌐 节点选择",
     "DOMAIN-SUFFIX,prodregistryv2.org,🤖 人工智能",
-    "DOMAIN-SUFFIX,statsig.com,🐟 漏网之鱼",
-    "DOMAIN-SUFFIX,statsigapi.net,🐟 漏网之鱼",
+    "DOMAIN-SUFFIX,statsig.com,🌐 节点选择",
+    "DOMAIN-SUFFIX,statsigapi.net,🌐 节点选择",
     "DOMAIN,default.exp-tas.com,🤖 人工智能",
-    "DOMAIN,cdn.workos.com,🐟 漏网之鱼",
-    "DOMAIN,images.workoscdn.com,🐟 漏网之鱼",
-    "DOMAIN,workos.imgix.net,🐟 漏网之鱼",
-    "DOMAIN-SUFFIX,host.livekit.cloud,🐟 漏网之鱼",
-    "DOMAIN-SUFFIX,turn.livekit.cloud,🐟 漏网之鱼",
-    "DOMAIN-SUFFIX,auth0.com,🐟 漏网之鱼",
-    "DOMAIN-SUFFIX,notion.so,🐟 漏网之鱼",
-    "DOMAIN-SUFFIX,notion.site,🐟 漏网之鱼",
+    "DOMAIN,cdn.workos.com,🌐 节点选择",
+    "DOMAIN,images.workoscdn.com,🌐 节点选择",
+    "DOMAIN,workos.imgix.net,🌐 节点选择",
+    "DOMAIN-SUFFIX,host.livekit.cloud,🌐 节点选择",
+    "DOMAIN-SUFFIX,turn.livekit.cloud,🌐 节点选择",
+    "DOMAIN-SUFFIX,auth0.com,🌐 节点选择",
+    "DOMAIN-SUFFIX,notion.so,🌐 节点选择",
+    "DOMAIN-SUFFIX,notion.site,🌐 节点选择",
     "DOMAIN-SUFFIX,deepseek.com,DIRECT",
     "DOMAIN-SUFFIX,stability.ai,🤖 人工智能",
     "DOMAIN-SUFFIX,huggingface.co,🤖 人工智能",
     "DOMAIN-SUFFIX,replicate.com,🤖 人工智能",
-    "DOMAIN-SUFFIX,jp.pvp.net,🎮 Riot-日服",
-    "DOMAIN-SUFFIX,kr.pvp.net,🎮 Riot-韩服",
-    "DOMAIN-SUFFIX,tw.pvp.net,🎮 Riot-台服",
-    "DOMAIN-SUFFIX,na.pvp.net,🎮 Riot-美服",
+    "DOMAIN-SUFFIX,jp.pvp.net,🇯🇵 日本自动",
+    "DOMAIN-SUFFIX,kr.pvp.net,🇰🇷 韩国自动",
+    "DOMAIN-SUFFIX,tw.pvp.net,🇹🇼 台湾自动",
+    "DOMAIN-SUFFIX,na.pvp.net,🇺🇸 美国自动",
     "DOMAIN-SUFFIX,sea.pvp.net,🇸🇬 新加坡自动",
-    "DOMAIN-SUFFIX,eun1.pvp.net,🐟 漏网之鱼",
-    "DOMAIN-SUFFIX,euw1.pvp.net,🐟 漏网之鱼",
-    "DOMAIN-SUFFIX,oc1.pvp.net,🐟 漏网之鱼",
-    "DOMAIN-SUFFIX,br1.pvp.net,🐟 漏网之鱼",
-    "DOMAIN-SUFFIX,la1.pvp.net,🐟 漏网之鱼",
-    "DOMAIN-SUFFIX,la2.pvp.net,🐟 漏网之鱼",
+    "DOMAIN-SUFFIX,eun1.pvp.net,🌐 节点选择",
+    "DOMAIN-SUFFIX,euw1.pvp.net,🌐 节点选择",
+    "DOMAIN-SUFFIX,oc1.pvp.net,🌐 节点选择",
+    "DOMAIN-SUFFIX,br1.pvp.net,🌐 节点选择",
+    "DOMAIN-SUFFIX,la1.pvp.net,🌐 节点选择",
+    "DOMAIN-SUFFIX,la2.pvp.net,🌐 节点选择",
     "DOMAIN-SUFFIX,ubisoft-connect.com,🎮 游戏平台",
     "DOMAIN-SUFFIX,galaxy.gog.com,🎮 游戏平台",
-    "DOMAIN-SUFFIX,max.com,美区流媒体",
-    "DOMAIN-SUFFIX,disneyplus.com,Disney+",
-    "DOMAIN-SUFFIX,dssott.com,Disney+",
-    "DOMAIN-SUFFIX,t.me,💬 海外社交",
-    "DOMAIN-SUFFIX,x.com,💬 海外社交",
-    "DOMAIN-SUFFIX,youtube-nocookie.com,YouTube",
-    "DOMAIN-SUFFIX,ytimg.com,YouTube",
-    "DOMAIN-SUFFIX,googlevideo.com,YouTube",
-    "DOMAIN-SUFFIX,youtu.be,YouTube",
-    "DOMAIN-SUFFIX,youtube.com,YouTube",
+    "DOMAIN-SUFFIX,max.com,🇺🇸 美区服务",
+    "DOMAIN-SUFFIX,disneyplus.com,🎬 国际流媒体",
+    "DOMAIN-SUFFIX,dssott.com,🎬 国际流媒体",
+    "DOMAIN-SUFFIX,t.me,🌐 节点选择",
+    "DOMAIN-SUFFIX,x.com,🌐 节点选择",
+    "DOMAIN-SUFFIX,youtube-nocookie.com,🎬 国际流媒体",
+    "DOMAIN-SUFFIX,ytimg.com,🎬 国际流媒体",
+    "DOMAIN-SUFFIX,googlevideo.com,🎬 国际流媒体",
+    "DOMAIN-SUFFIX,youtu.be,🎬 国际流媒体",
+    "DOMAIN-SUFFIX,youtube.com,🎬 国际流媒体",
     "DOMAIN-SUFFIX,steamcontent.com,📥 游戏下载",
     "DOMAIN-SUFFIX,steamcdn-a.akamaihd.net,📥 游戏下载",
     "DOMAIN-SUFFIX,steampowered.com.akamaized.net,📥 游戏下载",
@@ -687,51 +473,51 @@
     "DOMAIN-SUFFIX,riotcdn.net,📥 游戏下载",
     "DOMAIN-SUFFIX,nintendo-cdn.com,📥 游戏下载",
     "DOMAIN-SUFFIX,download.ubisoft.com,📥 游戏下载",
-    "DOMAIN-SUFFIX,netflix.com,Netflix",
-    "DOMAIN-SUFFIX,netflix.net,Netflix",
-    "DOMAIN-SUFFIX,nflxvideo.net,Netflix",
-    "DOMAIN-SUFFIX,nflxext.com,Netflix",
-    "DOMAIN-SUFFIX,hbo.com,美区流媒体",
-    "DOMAIN-SUFFIX,hbomax.com,美区流媒体",
-    "DOMAIN-SUFFIX,disneyplus.disney.co.jp,Disney+",
-    "DOMAIN-SUFFIX,bamgrid.com,Disney+",
-    "DOMAIN-SUFFIX,amazonvideo.com,PrimeVideo",
-    "DOMAIN-SUFFIX,primevideo.com,PrimeVideo",
-    "DOMAIN-SUFFIX,hulu.com,美区流媒体",
-    "DOMAIN-SUFFIX,hulu.jp,美区流媒体",
-    "DOMAIN-SUFFIX,peacocktv.com,美区流媒体",
-    "DOMAIN-SUFFIX,paramountplus.com,美区流媒体",
-    "DOMAIN-SUFFIX,spotify.com,音乐",
-    "DOMAIN-SUFFIX,tidal.com,音乐",
-    "DOMAIN-SUFFIX,deezer.com,音乐",
-    "DOMAIN-SUFFIX,pandora.com,🇺🇸 美国自动",
-    "DOMAIN-SUFFIX,soundcloud.com,音乐",
-    "DOMAIN-SUFFIX,tv.apple.com,AppleTV+",
-    "DOMAIN-SUFFIX,apple.tv,AppleTV+",
-    "DOMAIN-SUFFIX,facebook.com,💬 海外社交",
-    "DOMAIN-SUFFIX,fbcdn.net,💬 海外社交",
-    "DOMAIN-SUFFIX,instagram.com,💬 海外社交",
-    "DOMAIN-SUFFIX,cdninstagram.com,💬 海外社交",
-    "DOMAIN-SUFFIX,twitter.com,💬 海外社交",
-    "DOMAIN-SUFFIX,tweetdeck.com,💬 海外社交",
-    "DOMAIN-SUFFIX,t.co,💬 海外社交",
-    "DOMAIN-SUFFIX,whatsapp.com,💬 海外社交",
-    "DOMAIN-SUFFIX,whatsapp.net,💬 海外社交",
-    "DOMAIN-SUFFIX,snapchat.com,💬 海外社交",
-    "DOMAIN-SUFFIX,tiktok.com,TikTok",
-    "DOMAIN-SUFFIX,tiktokv.com,TikTok",
-    "DOMAIN-SUFFIX,musical.ly,TikTok",
-    "DOMAIN-SUFFIX,telegram.org,💬 海外社交",
-    "DOMAIN-SUFFIX,tdesktop.com,💬 海外社交",
-    "DOMAIN-SUFFIX,telegra.ph,💬 海外社交",
-    "DOMAIN-SUFFIX,discord.com,💬 海外社交",
-    "DOMAIN-SUFFIX,discordapp.com,💬 海外社交",
-    "DOMAIN-SUFFIX,reddit.com,💬 海外社交",
-    "DOMAIN-SUFFIX,tumblr.com,💬 海外社交",
-    "DOMAIN-SUFFIX,pinterest.com,💬 海外社交",
-    "DOMAIN-SUFFIX,quora.com,💬 海外社交",
-    "DOMAIN-SUFFIX,garena.tw,🎮 Riot-台服",
-    "DOMAIN-SUFFIX,garena.com,🎮 Riot-台服",
+    "DOMAIN-SUFFIX,netflix.com,🎬 国际流媒体",
+    "DOMAIN-SUFFIX,netflix.net,🎬 国际流媒体",
+    "DOMAIN-SUFFIX,nflxvideo.net,🎬 国际流媒体",
+    "DOMAIN-SUFFIX,nflxext.com,🎬 国际流媒体",
+    "DOMAIN-SUFFIX,hbo.com,🇺🇸 美区服务",
+    "DOMAIN-SUFFIX,hbomax.com,🇺🇸 美区服务",
+    "DOMAIN-SUFFIX,disneyplus.disney.co.jp,🎬 国际流媒体",
+    "DOMAIN-SUFFIX,bamgrid.com,🎬 国际流媒体",
+    "DOMAIN-SUFFIX,amazonvideo.com,🎬 国际流媒体",
+    "DOMAIN-SUFFIX,primevideo.com,🎬 国际流媒体",
+    "DOMAIN-SUFFIX,hulu.com,🇺🇸 美区服务",
+    "DOMAIN-SUFFIX,hulu.jp,🇺🇸 美区服务",
+    "DOMAIN-SUFFIX,peacocktv.com,🇺🇸 美区服务",
+    "DOMAIN-SUFFIX,paramountplus.com,🇺🇸 美区服务",
+    "DOMAIN-SUFFIX,spotify.com,🎬 国际流媒体",
+    "DOMAIN-SUFFIX,tidal.com,🎬 国际流媒体",
+    "DOMAIN-SUFFIX,deezer.com,🎬 国际流媒体",
+    "DOMAIN-SUFFIX,pandora.com,🇺🇸 美区服务",
+    "DOMAIN-SUFFIX,soundcloud.com,🎬 国际流媒体",
+    "DOMAIN-SUFFIX,tv.apple.com,🎬 国际流媒体",
+    "DOMAIN-SUFFIX,apple.tv,🎬 国际流媒体",
+    "DOMAIN-SUFFIX,facebook.com,🌐 节点选择",
+    "DOMAIN-SUFFIX,fbcdn.net,🌐 节点选择",
+    "DOMAIN-SUFFIX,instagram.com,🌐 节点选择",
+    "DOMAIN-SUFFIX,cdninstagram.com,🌐 节点选择",
+    "DOMAIN-SUFFIX,twitter.com,🌐 节点选择",
+    "DOMAIN-SUFFIX,tweetdeck.com,🌐 节点选择",
+    "DOMAIN-SUFFIX,t.co,🌐 节点选择",
+    "DOMAIN-SUFFIX,whatsapp.com,🌐 节点选择",
+    "DOMAIN-SUFFIX,whatsapp.net,🌐 节点选择",
+    "DOMAIN-SUFFIX,snapchat.com,🌐 节点选择",
+    "DOMAIN-SUFFIX,tiktok.com,🇺🇸 美区服务",
+    "DOMAIN-SUFFIX,tiktokv.com,🇺🇸 美区服务",
+    "DOMAIN-SUFFIX,musical.ly,🇺🇸 美区服务",
+    "DOMAIN-SUFFIX,telegram.org,🌐 节点选择",
+    "DOMAIN-SUFFIX,tdesktop.com,🌐 节点选择",
+    "DOMAIN-SUFFIX,telegra.ph,🌐 节点选择",
+    "DOMAIN-SUFFIX,discord.com,🌐 节点选择",
+    "DOMAIN-SUFFIX,discordapp.com,🌐 节点选择",
+    "DOMAIN-SUFFIX,reddit.com,🌐 节点选择",
+    "DOMAIN-SUFFIX,tumblr.com,🌐 节点选择",
+    "DOMAIN-SUFFIX,pinterest.com,🌐 节点选择",
+    "DOMAIN-SUFFIX,quora.com,🌐 节点选择",
+    "DOMAIN-SUFFIX,garena.tw,🇹🇼 台湾自动",
+    "DOMAIN-SUFFIX,garena.com,🇹🇼 台湾自动",
     "DOMAIN-SUFFIX,riotgames.com,🎮 游戏平台",
     "DOMAIN-SUFFIX,riotgames.net,🎮 游戏平台",
     "DOMAIN-SUFFIX,steampowered.com,🎮 游戏平台",
@@ -754,47 +540,47 @@
     "DOMAIN-SUFFIX,blizzard.com,🎮 游戏平台",
     "DOMAIN-SUFFIX,gog.com,🎮 游戏平台",
     "DOMAIN-SUFFIX,lol.qq.com,DIRECT",
-    "DOMAIN-SUFFIX,apple.com,🍏 苹果服务",
-    "DOMAIN-SUFFIX,icloud.com,🍏 苹果服务",
-    "DOMAIN-SUFFIX,icloud.com.cn,🍏 苹果服务",
-    "DOMAIN-SUFFIX,mzstatic.com,🍏 苹果服务",
-    "DOMAIN-SUFFIX,aaplimg.com,🍏 苹果服务",
-    "DOMAIN-SUFFIX,microsoft.com,💻 微软服务",
-    "DOMAIN-SUFFIX,office.com,💻 微软服务",
-    "DOMAIN-SUFFIX,office365.com,💻 微软服务",
-    "DOMAIN-SUFFIX,live.com,💻 微软服务",
-    "DOMAIN-SUFFIX,onedrive.com,OneDrive",
-    "DOMAIN-SUFFIX,azure.com,💻 微软服务",
-    "DOMAIN-SUFFIX,github.com,👨‍💻 开发工具",
-    "DOMAIN-SUFFIX,github.io,👨‍💻 开发工具",
-    "DOMAIN-SUFFIX,githubassets.com,👨‍💻 开发工具",
-    "DOMAIN-SUFFIX,githubusercontent.com,👨‍💻 开发工具",
-    "DOMAIN-SUFFIX,gitlab.com,👨‍💻 开发工具",
-    "DOMAIN-SUFFIX,bitbucket.org,👨‍💻 开发工具",
-    "DOMAIN-SUFFIX,sourceforge.net,👨‍💻 开发工具",
-    "DOMAIN-SUFFIX,docker.com,👨‍💻 开发工具",
-    "DOMAIN-SUFFIX,docker.io,👨‍💻 开发工具",
-    "DOMAIN-SUFFIX,kubernetes.io,👨‍💻 开发工具",
-    "DOMAIN-SUFFIX,nodejs.org,👨‍💻 开发工具",
-    "DOMAIN-SUFFIX,npmjs.org,👨‍💻 开发工具",
-    "DOMAIN-SUFFIX,pypi.org,👨‍💻 开发工具",
-    "DOMAIN-SUFFIX,python.org,👨‍💻 开发工具",
-    "DOMAIN-SUFFIX,rust-lang.org,👨‍💻 开发工具",
-    "DOMAIN-SUFFIX,golang.org,👨‍💻 开发工具",
-    "DOMAIN-SUFFIX,stackoverflow.com,👨‍💻 开发工具",
+    "DOMAIN-SUFFIX,apple.com,DIRECT",
+    "DOMAIN-SUFFIX,icloud.com,DIRECT",
+    "DOMAIN-SUFFIX,icloud.com.cn,DIRECT",
+    "DOMAIN-SUFFIX,mzstatic.com,DIRECT",
+    "DOMAIN-SUFFIX,aaplimg.com,DIRECT",
+    "DOMAIN-SUFFIX,microsoft.com,DIRECT",
+    "DOMAIN-SUFFIX,office.com,DIRECT",
+    "DOMAIN-SUFFIX,office365.com,DIRECT",
+    "DOMAIN-SUFFIX,live.com,DIRECT",
+    "DOMAIN-SUFFIX,onedrive.com,DIRECT",
+    "DOMAIN-SUFFIX,azure.com,DIRECT",
+    "DOMAIN-SUFFIX,github.com,🌐 节点选择",
+    "DOMAIN-SUFFIX,github.io,🌐 节点选择",
+    "DOMAIN-SUFFIX,githubassets.com,🌐 节点选择",
+    "DOMAIN-SUFFIX,githubusercontent.com,🌐 节点选择",
+    "DOMAIN-SUFFIX,gitlab.com,🌐 节点选择",
+    "DOMAIN-SUFFIX,bitbucket.org,🌐 节点选择",
+    "DOMAIN-SUFFIX,sourceforge.net,🌐 节点选择",
+    "DOMAIN-SUFFIX,docker.com,🌐 节点选择",
+    "DOMAIN-SUFFIX,docker.io,🌐 节点选择",
+    "DOMAIN-SUFFIX,kubernetes.io,🌐 节点选择",
+    "DOMAIN-SUFFIX,nodejs.org,🌐 节点选择",
+    "DOMAIN-SUFFIX,npmjs.org,🌐 节点选择",
+    "DOMAIN-SUFFIX,pypi.org,🌐 节点选择",
+    "DOMAIN-SUFFIX,python.org,🌐 节点选择",
+    "DOMAIN-SUFFIX,rust-lang.org,🌐 节点选择",
+    "DOMAIN-SUFFIX,golang.org,🌐 节点选择",
+    "DOMAIN-SUFFIX,stackoverflow.com,🌐 节点选择",
     "DOMAIN-SUFFIX,stripe.com,💳 海外支付",
     "DOMAIN-SUFFIX,stripe.network,💳 海外支付",
     "DOMAIN-SUFFIX,paypalobjects.com,💳 海外支付",
     "DOMAIN-SUFFIX,paypal.com,💳 海外支付",
-    "DOMAIN-SUFFIX,paypal.cn,💳 金融支付",
-    "DOMAIN-KEYWORD,torrent,📥 隐私/BT下载",
-    "DOMAIN-SUFFIX,utorrent.com,📥 隐私/BT下载",
-    "DOMAIN-SUFFIX,qbittorrent.org,📥 隐私/BT下载",
-    "DOMAIN-SUFFIX,transmissionbt.com,📥 隐私/BT下载",
-    "DOMAIN-SUFFIX,google.com,Google",
-    "DOMAIN-SUFFIX,googleapis.com,Google",
-    "DOMAIN-SUFFIX,gstatic.com,Google",
-    "DOMAIN-SUFFIX,googleusercontent.com,Google",
+    "DOMAIN-SUFFIX,paypal.cn,DIRECT",
+    "DOMAIN-KEYWORD,torrent,DIRECT",
+    "DOMAIN-SUFFIX,utorrent.com,DIRECT",
+    "DOMAIN-SUFFIX,qbittorrent.org,DIRECT",
+    "DOMAIN-SUFFIX,transmissionbt.com,DIRECT",
+    "DOMAIN-SUFFIX,google.com,🌐 节点选择",
+    "DOMAIN-SUFFIX,googleapis.com,🌐 节点选择",
+    "DOMAIN-SUFFIX,gstatic.com,🌐 节点选择",
+    "DOMAIN-SUFFIX,googleusercontent.com,🌐 节点选择",
     "DOMAIN-SUFFIX,windowsupdate.com,DIRECT",
     "DOMAIN-SUFFIX,snssdk.com,DIRECT",
     "DOMAIN-SUFFIX,pstatp.com,DIRECT",
@@ -907,7 +693,7 @@
     "DOMAIN-SUFFIX,upyun.com,DIRECT",
     "GEOSITE,CN,DIRECT",
     "GEOIP,CN,DIRECT,no-resolve",
-    "MATCH,🐟 漏网之鱼"
+    "MATCH,🌐 节点选择"
   ],
-  "version": "2026.12.13.2"
+  "version": "2026.12.13.3"
 }

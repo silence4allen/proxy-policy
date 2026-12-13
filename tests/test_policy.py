@@ -41,7 +41,7 @@ class PolicyTests(unittest.TestCase):
         for g in config['proxy-groups']:
             self.assertTrue(g['proxies'])
         self.assertEqual(group(config, '🇭🇰 香港自动')['proxies'], ['REJECT'])
-        self.assertEqual(group(config, 'AI-美国手动')['proxies'], ['REJECT'])
+        self.assertEqual(group(config, '🤖 人工智能')['proxies'], ['AI-新加坡主备'])
         self.assertEqual(group(config, 'AI-新加坡主备')['proxies'], ['REJECT'])
 
     def test_ai_verification_identity_expiry_and_standby(self):
@@ -49,15 +49,15 @@ class PolicyTests(unittest.TestCase):
         v = private([n, node('HK 1', 'hk.invalid')])
         record = dict(fingerprint=p.fingerprint(n), region='US', checked_at=dt.date.today().isoformat(), evidence='synthetic test')
         v['sources'][0]['ai_verified'] = [record]
-        self.assertEqual(group(p.build(v, 'windows'), 'AI-美国手动')['proxies'], ['primary::US 01'])
+        self.assertEqual(group(p.build(v, 'windows'), '🤖 人工智能')['proxies'], ['AI-新加坡主备', 'primary::US 01'])
         changed = copy.deepcopy(v)
         changed['sources'][0]['proxies'][0]['password'] = 'rotated'
-        self.assertEqual(group(p.build(changed, 'windows'), 'AI-美国手动')['proxies'], ['REJECT'])
+        self.assertEqual(group(p.build(changed, 'windows'), '🤖 人工智能')['proxies'], ['AI-新加坡主备'])
         record['checked_at'] = (dt.date.today() - dt.timedelta(days=31)).isoformat()
-        self.assertEqual(group(p.build(v, 'windows'), 'AI-美国手动')['proxies'], ['REJECT'])
+        self.assertEqual(group(p.build(v, 'windows'), '🤖 人工智能')['proxies'], ['AI-新加坡主备'])
         record['checked_at'] = dt.date.today().isoformat()
         v['sources'][0]['standby'] = True
-        self.assertEqual(group(p.build(v, 'windows'), 'AI-美国手动')['proxies'], ['REJECT'])
+        self.assertEqual(group(p.build(v, 'windows'), '🤖 人工智能')['proxies'], ['AI-新加坡主备'])
 
     def test_dedup_and_namespaces(self):
         v = private([node(), node('renamed')])
@@ -78,6 +78,43 @@ class PolicyTests(unittest.TestCase):
             self.assertEqual(config['rules'][0], 'IP-CIDR6,2001:db8::1/128,DIRECT,no-resolve')
             self.assertEqual(group(config, '🇭🇰 香港自动')['tolerance'], 30)
 
+    def test_compact_groups_and_independent_defaults(self):
+        defaults = {'🌐 节点选择': '🇭🇰 香港自动', '🤖 人工智能': 'AI-新加坡主备',
+                    '🎬 国际流媒体': '🌐 节点选择', '🇺🇸 美区服务': '🇺🇸 美国自动',
+                    '🎮 游戏平台': '🌐 节点选择', '📥 游戏下载': 'DIRECT', '💳 海外支付': '🇭🇰 香港自动'}
+        for platform in p.PLATFORMS:
+            config = p.build(private(), platform)
+            groups = config['proxy-groups']
+            self.assertEqual(len(groups), 15)
+            self.assertEqual([g['name'] for g in groups[:7]], list(defaults))
+            for g in groups[:7]:
+                self.assertEqual(g['type'], 'select')
+                self.assertEqual(g['proxies'][0], defaults[g['name']])
+                self.assertFalse(g.get('hidden'))
+            self.assertIn('手动备用', groups[0]['proxies'])
+            self.assertFalse(group(config, '手动备用').get('hidden'))
+            self.assertNotIn('append-verified-regions', group(config, '🤖 人工智能'))
+            actions = {g['name'] for g in groups} | p.BUILTINS
+            for rule in config['rules']:
+                fields = rule.split(',')
+                self.assertIn(fields[1 if fields[0] == 'MATCH' else 2], actions, rule)
+
+    def test_route_consolidation(self):
+        rules = p.build(private([]), 'android')['rules']
+        self.assertEqual(rules[-1], 'MATCH,🌐 节点选择')
+        self.assertIn('GEOSITE,category-ads-all,REJECT', rules)
+        self.assertIn('GEOSITE,CN,DIRECT', rules)
+        for target, domains in {
+            '🌐 节点选择': ['google.com', 'github.com', 'x.com'],
+            '🎬 国际流媒体': ['youtube.com', 'netflix.com', 'disneyplus.com', 'tv.apple.com', 'spotify.com'],
+            '🇺🇸 美区服务': ['tiktok.com', 'hbo.com', 'pandora.com'],
+            'DIRECT': ['apple.com', 'microsoft.com', 'onedrive.com', 'paypal.cn', 'qbittorrent.org'],
+            '🇯🇵 日本自动': ['jp.pvp.net'], '🇰🇷 韩国自动': ['kr.pvp.net'],
+            '🇹🇼 台湾自动': ['tw.pvp.net'], '🇺🇸 美国自动': ['na.pvp.net'],
+        }.items():
+            for domain in domains:
+                self.assertIn(f'DOMAIN-SUFFIX,{domain},{target}', rules)
+
     def test_rule_order_and_defaults(self):
         config = p.build(private(), 'windows')
         rules = config['rules']
@@ -85,8 +122,7 @@ class PolicyTests(unittest.TestCase):
             return next(i for i, r in enumerate(rules) if fragment in r)
         self.assertLess(index('copilot'), index('DOMAIN-SUFFIX,microsoft.com,'))
         self.assertLess(index('copilot'), index('DOMAIN-SUFFIX,github.com,'))
-        self.assertLess(index('AppleTV+'), index('🍏 苹果服务'))
-        self.assertEqual(group(config, '💳 金融支付')['proxies'][0], '🔒 完全直连')
+        self.assertLess(index('tv.apple.com,🎬 国际流媒体'), index('DOMAIN-SUFFIX,apple.com,DIRECT'))
         ai = group(config, '🤖 人工智能')
         self.assertEqual(ai['proxies'][0], 'AI-新加坡主备')
         self.assertEqual(ai['type'], 'select')
@@ -113,8 +149,8 @@ class PolicyTests(unittest.TestCase):
             self.assertFalse(auto['lazy'])
             self.assertNotIn('tolerance', auto)
             self.assertEqual(status['ai_review_by'], (today + dt.timedelta(days=27)).isoformat())
-            for name in group(config, '🤖 人工智能')['proxies'][1:]:
-                self.assertEqual(group(config, name)['type'], 'select')
+            self.assertEqual(group(config, '🤖 人工智能')['proxies'],
+                             ['AI-新加坡主备', 'primary::SG 01', 'primary::SG 02', 'primary::JP 1', 'primary::US 1'])
         records[3]['checked_at'] = (today - dt.timedelta(days=31)).isoformat()
         self.assertEqual(group(p.build(value, 'android', ai_status={}), 'AI-新加坡主备')['proxies'],
                          ['primary::SG 02'])
@@ -126,7 +162,7 @@ class PolicyTests(unittest.TestCase):
                 p.publish(value, root, root / 'unused', 'stable', require_ai=True)
             self.assertEqual((root / 'stable.json').read_text(), 'previous')
         custom = json.loads((p.ROOT / 'policy/policy.json').read_bytes())
-        group(custom, '🤖 人工智能')['proxies'].insert(0, group(custom, '🤖 人工智能')['proxies'].pop())
+        group(custom, 'AI-新加坡主备')['selector'] = 'AI-US'
         p.build(value, 'android', custom, ai_status={})
         value['sources'][0]['standby'] = True
         with self.assertRaises(p.MissingAIDefault):
@@ -146,9 +182,9 @@ class PolicyTests(unittest.TestCase):
             if kind == 'DOMAIN-SUFFIX':
                 suffixes.add(domain)
         for rule in ['DOMAIN-SUFFIX,chatgpt.com,🤖 人工智能', 'DOMAIN-SUFFIX,deepseek.com,DIRECT',
-                     'DOMAIN-SUFFIX,notion.so,🐟 漏网之鱼', 'DOMAIN,challenges.cloudflare.com,🐟 漏网之鱼',
+                     'DOMAIN-SUFFIX,notion.so,🌐 节点选择', 'DOMAIN,challenges.cloudflare.com,🌐 节点选择',
                      'DOMAIN-SUFFIX,stripe.com,💳 海外支付', 'DOMAIN-SUFFIX,paypal.com,💳 海外支付',
-                     'DOMAIN-SUFFIX,paypal.cn,💳 金融支付', 'DOMAIN-SUFFIX,galaxy.gog.com,🎮 游戏平台',
+                     'DOMAIN-SUFFIX,paypal.cn,DIRECT', 'DOMAIN-SUFFIX,galaxy.gog.com,🎮 游戏平台',
                      'DOMAIN-SUFFIX,dl.playstation.net,📥 游戏下载']:
             self.assertIn(rule, rules)
 

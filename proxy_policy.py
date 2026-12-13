@@ -120,6 +120,11 @@ class MissingAIDefault(ValueError):
     """The selected default has no eligible verified nodes."""
 
 
+def node_order(name):
+    """Keep numbered nodes in natural order across subscription refreshes."""
+    return [int(s) if s.isdecimal() else s.casefold() for s in re.split(r'(\d+)', name)]
+
+
 def build(private, platform, policy=None, *, ai_status=None):
     if platform not in PLATFORMS:
         raise ValueError('Unknown platform')
@@ -164,6 +169,12 @@ def build(private, platform, policy=None, *, ai_status=None):
             node['name'] = name
             nodes.append(node)
             indexed.append((name, code, bool(source.get('standby')), verified))
+    verified_by_region = {}
+    for name, code, standby, verified in indexed:
+        if verified and not standby:
+            verified_by_region.setdefault(code, []).append(name)
+    for names in verified_by_region.values():
+        names.sort(key=node_order)
     for group in groups:
         selector = group.pop('selector', None)
         if selector:
@@ -172,13 +183,14 @@ def build(private, platform, policy=None, *, ai_status=None):
             elif selector == 'AI':
                 candidates = [n for n, _, standby, verified in indexed if verified and not standby]
             elif selector.startswith('AI-'):
-                candidates = [n for n, c, standby, verified in indexed if c == selector[3:] and verified and not standby]
-                # A reordered upstream subscription must not switch the primary.
-                candidates.sort(key=lambda name: [int(s) if s.isdecimal() else s.casefold()
-                                                  for s in re.split(r'(\d+)', name)])
+                candidates = verified_by_region.get(selector[3:], [])
             else:
                 candidates = [n for n, c, standby, _ in indexed if c == selector and not standby]
             group['proxies'] = candidates or ['REJECT']
+        # Leave the default failover group first. Manual choices use the same
+        # verification and standby filters as the automatic pool.
+        for code in group.pop('append-verified-regions', []):
+            group['proxies'].extend(verified_by_region.get(code, []))
         if not group.get('proxies'):
             group['proxies'] = ['REJECT']
         if group['type'] in {'fallback', 'url-test'}:
