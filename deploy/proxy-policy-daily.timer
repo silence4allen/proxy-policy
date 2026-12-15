@@ -1,0 +1,10 @@
+[Unit]
+Description=Daily validated subscription snapshot
+
+[Timer]
+OnCalendar=*-*-* 04:00:00 Asia/Shanghai
+Persistent=true
+Unit=proxy-policy-daily.service
+
+[Install]
+WantedBy=timers.target

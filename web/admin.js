@@ -51,7 +51,7 @@ function syncDetail(sync){
   return recent;
 }
 function modeNote(){
- el('mode-note').textContent=el('mode').value==='manual'?'只下载一次，加密保存节点。链接过期后仍能更新规则。':'加密保存链接，每小时尝试获取最新节点。';
+ el('mode-note').textContent=el('mode').value==='manual'?'只下载一次，加密保存节点。链接过期后仍能更新规则。':el('mode').dataset.daily==='true'?'每天自动更新，下载、校验或连通性抽测失败时保留上次节点。':'加密保存链接，每小时尝试获取最新节点。';
 }
 el('mode').onchange=modeNote;
 async function probeReplica(){
@@ -119,9 +119,9 @@ function renderSettings(state){
   const s=sources.find(x=>x.id===select.value);
   if(!s)return;
   el('airport-form').elements.url.value='';
-  el('mode').value=s.mode;modeNote();
+  el('mode').dataset.daily=String(s.daily);el('mode').value=s.mode;modeNote();
   el('current-mode').textContent=(s.name||s.id)+' · '+(s.mode==='manual'?'手动导入':'自动订阅');
-  el('source-info').textContent='已保存 '+s.count+' 个节点 · '+(s.mode==='manual'?'仅手动刷新节点':'每小时尝试更新');
+  el('source-info').textContent='已保存 '+s.count+' 个节点 · '+(s.mode==='manual'?'仅手动刷新节点':s.daily?'每天自动更新，失败时保留上次节点':'每小时尝试更新');
   el('current-time').textContent='上次导入 · '+(s.imported_at?time(s.imported_at):'历史快照，时间未知')+(s.standby?'':' ｜ 用量快照 · '+time(state.usage_observed_at));
  };
  select.onchange();

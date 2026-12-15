@@ -1,0 +1,19 @@
+[Unit]
+Description=Validate and refresh daily source
+After=network-online.target proxy-policy.service
+Wants=network-online.target
+
+[Service]
+User=proxy-policy
+Group=proxy-policy
+ExecStart=/opt/proxy-policy/venv/bin/python /opt/proxy-policy/admin_service.py --config /etc/proxy-policy-admin/panel.json --refresh-daily
+Type=oneshot
+TimeoutStartSec=5min
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/proxy-policy /var/lib/proxy-policy-admin
+ReadOnlyPaths=/etc/proxy-policy /etc/proxy-policy-admin
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX

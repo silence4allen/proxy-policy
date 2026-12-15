@@ -73,3 +73,9 @@ Caddy 示例删除日志中的 request、uri、url，并对 msg/error 的订阅�
 ## 机场显示名称
 
 在主站私有 panel.json 中设置可选的 `"source_names": {"primary": "示例一", "standby": "示例二"}`，重启管理服务后生效。名称用于来源列表、导入确认和用量标识，未设置时显示原始 ID。更换服务商时同步修改名称。此设置不增加来源，也不改变节点标识和设备地址。
+
+## 每天更新一个长期订阅
+
+在主站的 panel.json 中添加 `"daily_source": "standby"`，值换成实际来源 ID。将 deploy 目录下的 proxy-policy-daily.service 和 proxy-policy-daily.timer 安装到 /etc/systemd/system，执行 `systemctl daemon-reload`、`systemctl enable --now proxy-policy-daily.timer` 和 `systemctl restart proxy-policy-admin`。在管理页为该来源重新导入长期地址，选择自动订阅。通过 `systemctl list-timers proxy-policy-daily.timer` 查看下次执行时间。需要立即运行时执行 `systemctl start proxy-policy-daily.service`。
+
+默认每天北京时间 04:00 由主站请求一次。主站将链接加密保存，备站只收到该来源的节点快照。每小时同步继续分发规则和最近一次成功的节点。下载、解析、五平台配置校验或连通性抽测失败时，保留原快照，下次定时任务再试。抽测通过要求最多 12 个样本中至少一个能访问 Google 的 generate_204，不能保证每个节点可用。检查失败记录用 `journalctl -u proxy-policy-daily.service`。改回手动模式时重新导入，定时任务将跳过此来源。

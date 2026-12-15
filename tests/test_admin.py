@@ -100,6 +100,38 @@ class AdminTests(unittest.TestCase):
                 panel.update_airport(dict(data, mode='auto'))
                 self.assertEqual(store.objects['private.json.age']['sources'][0]['subscription'], data['url'])
 
+    def test_daily_preserves_verified_snapshot_on_failure(self):
+        store = FakeStore(secrets.token_urlsafe(32))
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = Path(tmp) / 'sync.json'
+            cfg.write_text(json.dumps(dict(state=tmp, core='mock', core_data=tmp)))
+            panel = a.Panel(dict(state=tmp, daily_source='extra', sync_config=str(cfg)), store)
+            panel.transaction = contextlib.nullcontext
+            store.objects['private.json.age']['sources'].append(dict(id='extra', mode='manual'))
+            result = dict(sources=[dict(id='extra', proxies=[dict(name='test')])])
+            with (patch.object(a, 'check_source'), patch.object(a, 'refresh_sources', return_value=result) as fetch,
+                  patch.object(a, 'publish') as publish, patch.object(a, 'synchronize'),
+                  patch.object(a, 'verify_connectivity') as probe):
+                panel.refresh_daily()
+                fetch.assert_not_called()
+                panel.update_airport(dict(source='extra', mode='auto', url='https://example.invalid/feed'))
+                before = copy.deepcopy(store.objects)
+                source = before['private.json.age']['sources'][1]
+                self.assertNotIn('subscription', source)
+                self.assertEqual(source['daily_url'], 'https://example.invalid/feed')
+                result['sources'][0]['proxies'] = [dict(name='replacement')]
+                for step in (fetch, publish, probe):
+                    step.side_effect = ValueError()
+                    with self.assertRaises(ValueError):
+                        panel.refresh_daily()
+                    self.assertEqual(before, store.objects)
+                    step.side_effect = None
+                panel.refresh_daily()
+                updated = store.objects['private.json.age']['sources'][1]
+                self.assertEqual(updated['proxies'][0]['name'], 'replacement')
+                panel.update_airport(dict(source='extra', mode='manual', url='https://example.invalid/new'))
+                self.assertNotIn('daily_url', store.objects['private.json.age']['sources'][1])
+
     def test_source_names_keep_stable_ids(self):
         with tempfile.TemporaryDirectory() as tmp:
             runtime = Path(tmp) / 'runtime'

@@ -107,7 +107,10 @@ class VaultStore:
                                       capture_output=True, timeout=60).stdout.decode().strip()
             run(['read-tree', parent])
             if self.config.get('replica_recipient'):
-                replica = {'private': objects['private.json.age'], 'devices': [
+                private = dict(objects['private.json.age'])
+                private['sources'] = [{k: v for k, v in source.items() if k != 'daily_url'}
+                                      for source in private['sources']]
+                replica = {'private': private, 'devices': [
                     {k: d[k] for k in ('id', 'platform', 'channel', 'token_sha256') if k in d}
                     for d in objects['devices.json.age']['devices']]}
                 encrypted = subprocess.run([self.config['age'], '-a', '-r', self.config['replica_recipient']],
@@ -144,6 +147,48 @@ class PublicRedirect(HTTPSOnly):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         check_source(newurl)
         return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def verify_connectivity(nodes, core, directory):
+    # Isolate the test core from the running services and use only loopback.
+    import concurrent.futures
+    with socket.socket() as sock:
+        sock.bind(('127.0.0.1', 0))
+        port = sock.getsockname()[1]
+    key = secrets.token_urlsafe(24)
+    sample = nodes[::max(1, len(nodes) // 12)][:12]
+    config = {'external-controller': f'127.0.0.1:{port}', 'secret': key,
+              'proxies': [dict(n, name=f'test{i}') for i, n in enumerate(sample)],
+              'rules': ['MATCH,REJECT']}
+    path = Path(directory) / 'check.json'
+    atomic_write(path, json.dumps(config).encode())
+    def probe(i):
+        url = (f'http://127.0.0.1:{port}/proxies/test{i}/delay'
+               '?timeout=7500&url=https%3A%2F%2Fwww.gstatic.com%2Fgenerate_204')
+        try:
+            req = urllib.request.Request(url, headers={'Authorization': 'Bearer ' + key})
+            with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req, timeout=10) as r:
+                return isinstance(json.load(r).get('delay'), int)
+        except Exception:
+            return False
+    with subprocess.Popen([core, '-d', directory, '-f', str(path)], stdout=subprocess.DEVNULL,
+                          stderr=subprocess.DEVNULL) as proc:
+        try:
+            for _ in range(50):
+                if proc.poll() is not None:
+                    raise ValueError('Test core unavailable')
+                try:
+                    socket.create_connection(('127.0.0.1', port), timeout=.2).close()
+                    break
+                except OSError:
+                    time.sleep(.1)
+            with concurrent.futures.ThreadPoolExecutor(6) as pool:
+                for start in range(0, len(sample), 6):
+                    if any(pool.map(probe, range(start, min(start + 6, len(sample))))):
+                        return
+            raise ValueError('No reachable nodes in sample')
+        finally:
+            proc.kill()
 
 
 class Panel:
@@ -357,6 +402,7 @@ class Panel:
                                  'standby': bool(s.get('standby') or s.get('self_hosted')),
                                  'self_hosted': bool(s.get('self_hosted')),
                                  'mode': s.get('mode', 'auto' if s.get('subscription') else 'manual'),
+                                 'daily': s['id'] == self.config.get('daily_source'),
                                  'count': len(usable_nodes(s.get('proxies', []))),
                                  'imported_at': s.get('imported_at')} for s in sources],
                     'policy': manifest.get('policy'), 'generated_at': manifest.get('generated_at'),
@@ -393,7 +439,20 @@ class Panel:
             return {'ok': True, 'replica_revoked': revoked, 'id': device_id, 'url': (self.config.get('subscription_url') or self.config['base_url']) + links['url_paths'][device_id],
                     'revision': commit, 'old_url_revoked': operation == 'rotate'}
 
+    def refresh_daily(self):
+        sid = self.config['daily_source']
+        with self.transaction():
+            snapshot = self.store.snapshot()
+            source = next(s for s in snapshot[1]['private.json.age']['sources'] if s['id'] == sid)
+            if source.get('mode') != 'auto' or not source.get('daily_url'):
+                return
+            return self._update_airport(dict(source=sid, mode='auto', url=source['daily_url']), snapshot)
+
     def update_airport(self, data):
+        with self.transaction():
+            return self._update_airport(data, self.store.snapshot())
+
+    def _update_airport(self, data, snapshot):
         url = data.get('url', '')
         parsed = urllib.parse.urlsplit(url)
         if (not isinstance(url, str) or len(url) > 4096 or parsed.scheme != 'https' or
@@ -403,30 +462,34 @@ class Panel:
         if mode not in ('manual', 'auto'):
             raise ValueError('Invalid mode')
         check_source(url)
-        with self.transaction():
-            parent, objects, recipients = self.store.snapshot()
-            private = objects['private.json.age']
-            sid = data.get('source', 'primary')
-            source = next(s for s in private['sources'] if s['id'] == sid)
-            primary = sid == private.get('usage_source', 'primary')
-            source.update(mode='auto', subscription=url)
-            result = refresh_sources({'sources': [source], 'usage_source': private.get('usage_source', 'primary')},
-                require_userinfo=primary, opener=urllib.request.build_opener(urllib.request.ProxyHandler({}), PublicRedirect()))
-            source.update(result['sources'][0])
-            source['mode'] = mode
-            if mode == 'manual':
-                source.pop('subscription')
-            if primary:
-                private['_subscription_metadata'] = result['_subscription_metadata']
-            config = json.loads(Path(self.config['sync_config']).read_text())
-            with tempfile.TemporaryDirectory(dir=config['state']) as tmp:
-                publish(private, tmp, Path(config['core']), core_data=config['core_data'], require_ai=True)
-            revision = self.store.commit(parent, objects, recipients, 'Import verified source snapshot')
-            try:
-                synchronize(config, imported=True)
-            except RuntimeError:
-                return {'ok': True, 'revision': revision, 'requires_sync': True}
-            return {'ok': True, 'revision': revision, 'requires_sync': False}
+        parent, objects, recipients = snapshot
+        private = objects['private.json.age']
+        sid = data.get('source', 'primary')
+        source = next(s for s in private['sources'] if s['id'] == sid)
+        primary = sid == private.get('usage_source', 'primary')
+        source.update(mode='auto', subscription=url)
+        result = refresh_sources({'sources': [source], 'usage_source': private.get('usage_source', 'primary')},
+            require_userinfo=primary, opener=urllib.request.build_opener(urllib.request.ProxyHandler({}), PublicRedirect()))
+        source.update(result['sources'][0])
+        source['mode'] = mode
+        source.pop('daily_url', None)
+        if mode == 'manual':
+            source.pop('subscription')
+        elif sid == self.config.get('daily_source'):
+            source['daily_url'] = source.pop('subscription')
+        if primary:
+            private['_subscription_metadata'] = result['_subscription_metadata']
+        config = json.loads(Path(self.config['sync_config']).read_text())
+        with tempfile.TemporaryDirectory(dir=config['state']) as tmp:
+            publish(private, tmp, Path(config['core']), core_data=config['core_data'], require_ai=True)
+            if source.get('daily_url'):
+                verify_connectivity(source['proxies'], config['core'], tmp)
+        revision = self.store.commit(parent, objects, recipients, 'Import verified source snapshot')
+        try:
+            synchronize(config, imported=True)
+        except RuntimeError:
+            return {'ok': True, 'revision': revision, 'requires_sync': True}
+        return {'ok': True, 'revision': revision, 'requires_sync': False}
 
     def replica_health(self):
         if not self.config.get('replica_url'):
@@ -596,8 +659,23 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--config', type=Path, required=True)
     parser.add_argument('--port', type=int, default=8789)
+    parser.add_argument('--refresh-daily', action='store_true')
     args = parser.parse_args()
     config = json.loads(args.config.read_text())
+    if args.refresh_daily:
+        try:
+            panel = Panel(config)
+            for attempt in range(13):
+                try:
+                    panel.refresh_daily()
+                    break
+                except BlockingIOError:
+                    if attempt == 12:
+                        raise
+                    time.sleep(5)
+        except Exception:
+            parser.exit(1, 'Daily refresh failed. Previous release retained.\n')
+        return
     http.server.ThreadingHTTPServer(('127.0.0.1', args.port), handler(Panel(config))).serve_forever()
 
 
