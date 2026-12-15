@@ -27,9 +27,9 @@ function clientPicker(device){
 }
 
 function notice(message,error=false){const target=el('login').hidden?el('notice'):el('login-notice');for(const id of ['notice','login-notice'])el(id).textContent='';target.textContent=message;target.classList.toggle('error',error);document.querySelectorAll('.dialog-notice').forEach(n=>n.remove());const dialog=document.querySelector('dialog[open]');if(dialog&&message){el('notice').textContent='';const n=document.createElement('p');n.className='dialog-notice'+(error?' error':'');n.setAttribute('role','status');n.textContent=message;dialog.append(n);}}
-function loginView(){factorReset();csrf='';el('notice').textContent='';document.querySelectorAll('dialog[open]').forEach(d=>d.close());el('login').hidden=false;el('panel').hidden=true;el('logout').hidden=true;el('devices').replaceChildren();el('qr-image').removeAttribute('src');qrDevice=null;el('password-form').reset();el('password-form').querySelectorAll('input[name]').forEach(i=>i.type='password');el('airport-form').reset();}
+function loginView(){factorReset();loginStep(false);csrf='';el('notice').textContent='';document.querySelectorAll('dialog[open]').forEach(d=>d.close());el('login').hidden=false;el('panel').hidden=true;el('logout').hidden=true;el('devices').replaceChildren();el('qr-image').removeAttribute('src');qrDevice=null;el('password-form').reset();el('password-form').querySelectorAll('input[name]').forEach(i=>i.type='password');el('airport-form').reset();}
 async function api(path,data){const response=await fetch('/admin/api/'+path,{method:data?'POST':'GET',credentials:'same-origin',cache:'no-store',headers:data?{'Content-Type':'application/json','X-CSRF-Token':csrf}:{},body:data?JSON.stringify(data):undefined});const result=await response.json();if(response.status===401){if(path==='login')throw new Error(result.error||'账号或密码错误');loginView();const error=new Error('请登录后继续管理订阅。');error.unauthorized=true;throw error;}if(!response.ok)throw new Error(result.error||'操作未完成，请稍后重试');return result;}
-async function task(action,options={}){if(busy)return;busy=true;const loginButton=el('login-submit');if(options.login||options.initial){loginButton.textContent=options.initial?'正在连接…':'正在登录…';loginButton.classList.add('loading');el('login-form').setAttribute('aria-busy','true');}document.querySelectorAll('button:not([data-tab]):not([data-close])').forEach(b=>b.disabled=true);el('panel').setAttribute('aria-busy','true');try{await action();}catch(error){notice(options.initial&&error.unauthorized?'':error.message,!error.unauthorized);}finally{busy=false;document.querySelectorAll('button').forEach(b=>b.disabled=false);el('panel').removeAttribute('aria-busy');loginButton.textContent='登录订阅中心 →';loginButton.classList.remove('loading');el('login-form').removeAttribute('aria-busy');}}
+async function task(action,options={}){if(busy)return;busy=true;const loginButton=el('login-submit');if(options.login||options.initial){loginButton.textContent=options.initial?'正在连接…':'正在登录…';loginButton.classList.add('loading');el('login-form').setAttribute('aria-busy','true');}document.querySelectorAll('button:not([data-tab]):not([data-close])').forEach(b=>b.disabled=true);el('panel').setAttribute('aria-busy','true');try{await action();}catch(error){notice(options.initial&&error.unauthorized?'':error.message,!error.unauthorized);}finally{busy=false;document.querySelectorAll('button').forEach(b=>b.disabled=false);el('panel').removeAttribute('aria-busy');loginButton.textContent=el('login-code').hidden?'登录订阅中心 →':'验证并登录';loginButton.classList.remove('loading');el('login-form').removeAttribute('aria-busy');}}
 function time(value,dateOnly=false){return value?new Date(value).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit',...(dateOnly?{}:{hour:'2-digit',minute:'2-digit'}),hour12:false}):'暂无数据';}
 function gib(value){return value==null?'—':(value/1073741824).toFixed(1);}
 function tab(id){if(id!=='security-view')factorReset();document.querySelectorAll('.view').forEach(v=>v.hidden=v.id!==id);document.querySelectorAll('[data-tab]').forEach(b=>{b.classList.toggle('active',b.dataset.tab===id);if(b.dataset.tab===id)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});}
@@ -128,7 +128,41 @@ function renderSettings(state){
 }
 async function load(){const state=await api('state');csrf=state.csrf;el('login').hidden=true;el('panel').hidden=false;el('logout').hidden=false;const hasQuota=state.total_bytes>0&&state.remaining_bytes!=null;const percent=hasQuota?Math.min(100,Math.max(0,state.remaining_bytes/state.total_bytes*100)):null;el('quota-number').replaceChildren(document.createTextNode(gib(state.remaining_bytes)));const unit=document.createElement('small');unit.textContent=' / '+gib(state.total_bytes)+' GiB';el('quota-number').append(unit);el('quota-percent').textContent=hasQuota?percent.toFixed(1)+'% 剩余':'机场未提供';el('quota-progress').value=percent||0;el('quota-progress').hidden=!hasQuota;el('quota-detail').textContent='用量快照 · '+time(state.usage_observed_at);el('expiry').textContent=state.expiry_unix?time(state.expiry_unix*1000,true):'机场未提供';el('sync-state').textContent=state.last_sync.ok===true?'已同步':state.last_sync.ok===false?'需要检查':'等待首次同步';el('sync-dot').classList.toggle('ok',state.last_sync.ok===true);el('sync-time').textContent=syncDetail(state.last_sync);el('device-count').textContent=state.devices.length;el('devices').replaceChildren(...state.devices.map(renderDevice));el('source-time').textContent='机场数据获取时间：'+time(state.usage_observed_at)+'（北京时间）';renderSettings(state);el('release-info').textContent='当前发布版本：'+state.release;return state;}
 document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>tab(b.dataset.tab));document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>el(b.dataset.close).close());el('qr-dialog').addEventListener('close',()=>{el('qr-image').removeAttribute('src');qrDevice=null;});el('qr-image').onload=()=>{el('qr-image').hidden=false;el('qr-status').textContent='二维码仅在本服务生成，请勿公开分享。';};el('qr-image').onerror=()=>{el('qr-image').hidden=true;el('qr-status').textContent='二维码暂时无法加载，请刷新页面后重试，或复制最新地址导入。';};el('qr-copy').onclick=()=>qrDevice&&copy(qrDevice);el('add-open').onclick=()=>el('add-dialog').showModal();
-el('login-form').onsubmit=event=>{event.preventDefault();task(async()=>{const form=new FormData(event.target);notice('');const result=await api('login',Object.fromEntries(form));csrf=result.csrf;event.target.elements.password.value='';event.target.elements.code.value='';tab('devices-view');await load();notice('');},{login:true});};
+const loginForm=el('login-form');
+function loginStep(required){
+ const input=loginForm.elements.code;
+ input.value='';
+ input.disabled=!required;
+ input.required=required;
+ el('login-code').hidden=!required;
+ el('login-submit').textContent=required?'验证并登录':'登录订阅中心 →';
+ if(required)input.focus();
+}
+for(const input of [loginForm.elements.username,loginForm.elements.password]){
+ input.oninput=()=>{if(!el('login-code').hidden){loginStep(false);notice('');}};
+}
+loginForm.onsubmit=event=>{
+ event.preventDefault();
+ task(async()=>{
+  const data=Object.fromEntries(new FormData(loginForm));
+  notice('');
+  loginForm.elements.code.value='';
+  const result=await api('login',data);
+  if(result.requires_code){
+   if(data.username===loginForm.elements.username.value&&loginForm.elements.password.value===data.password){
+    loginStep(true);
+    notice('请输入验证器中的 6 位动态口令，或使用一次性恢复码。');
+   }
+   return;
+  }
+  csrf=result.csrf;
+  loginForm.elements.password.value='';
+  loginStep(false);
+  tab('devices-view');
+  await load();
+  notice('');
+ },{login:true});
+};
 el('refresh').onclick=()=>task(async()=>{notice('正在读取最新记录…');await load();notice('页面数据已更新。');});
 el('sync').onclick=()=>task(async()=>{notice('正在同步规则并校验配置，通常需要十几秒…');await api('sync',{});await load();notice('同步成功。各设备刷新订阅后即可获取新版配置。');});
 el('add-form').onsubmit=event=>{event.preventDefault();task(async()=>{notice('正在为设备创建独立地址…');await api('add',Object.fromEntries(new FormData(event.target)));event.target.reset();el('add-dialog').close();await load();notice('设备已添加，现在可以复制地址或扫码导入。');});};

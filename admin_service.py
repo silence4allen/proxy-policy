@@ -176,6 +176,9 @@ class Panel:
         finally:
             self.hash_slots.release()
         if valid and credentials.get('totp'):
+            if not code:
+                # Password checked. Do not create a session until the next request verifies both factors.
+                return None, 202
             factor = credentials['totp']
             valid = verify_factor(factor, code)
             if not valid and hmac.compare_digest(hashlib.sha256(code.encode()).hexdigest(), factor['recovery']):
@@ -532,11 +535,13 @@ def handler(panel):
                     # Caddy supplies this header; the app is bound to loopback only.
                     client = self.headers.get('X-Forwarded-For', self.client_address[0]).split(',')[-1].strip()
                     result, status = panel.login(username, password, client, str(data.get('code', '')).strip())
-                    if result:
+                    if status == 202:
+                        self.send(202, {'requires_code': True})
+                    elif result:
                         token, csrf = result
                         self.send(200, {'ok': True, 'csrf': csrf}, cookie=f'{COOKIE}={token}; Path=/; Max-Age=3600; Secure; HttpOnly; SameSite=Strict')
                     else:
-                        self.send(status, {'error': '登录尝试过多，请稍后再试' if status == 429 else '账号、密码或动态口令错误'})
+                        self.send(status, {'error': '登录尝试过多，请稍后再试' if status == 429 else ('验证失败，请检查动态口令或恢复码' if data.get('code') else '账号或密码错误')})
                     return
                 session = panel.session(self.headers.get('Cookie'))
                 if not session:
