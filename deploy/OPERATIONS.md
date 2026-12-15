@@ -89,7 +89,21 @@ AI 验证绑定完整节点参数，30 天到期，参数变化后不再自动�
 ## 双服务器
 
 1. 在两台机器上安装相同版本的生成器及校验内核。备站使用独立的 age 身份、两个仅限读取的 GitHub 部署密钥和独立运行目录。关闭备站管理页，仅启用订阅服务和同步定时器。备站 sync.json 设置 `replica` 为 true，identity 指向备站自己的私钥。
-2. 主站 panel.json 增加 `replica_recipient`（备站 age 公钥）、`replica_url`（可信 HTTPS 根地址，无尾斜杠）和 `revocation_key`（指向站外受限文件的绝对路径）。在备站 runtime/revocation.key 放同一份至少 32 字节随机值。两端仅服务账号可读，不提交到 Git。重启管理服务。
+2. 主站 panel.json 增加 `replica_recipient`（备站 age 公钥）、`replica_url`（可信 HTTPS 根地址，无尾斜杠）和 `revocation_key`（指向站外受限文件的绝对路径）。在备站 runtime/revocation.key 放同一份至少 32 字节随机值。两端仅服务账号可读，不提交到 Git。重启管理服务。备站的订阅进程需要单独写入撤销目录，见下方命令。
 3. 通过管理页导入节点生成私库 replica.json.age。此文件只包含节点配置、验证记录、用量和设备授权摘要，自动模式还包含原始上游 URL。备站不需要解密 client-links.json.age。后续使用管理页操作，以便在同一提交中更新副本，单独修改主站密文不会同步到副本。
 4. 首次启动备站同步并确认通过。反代到本机订阅端口，仅放行 /s/ 下的 GET 和 HEAD、/replica-health 的 GET、/revoke 的 POST。关闭这些路径的访问和错误日志。健康接口仅返回发布标识、时间、版本和同步状态。不要公开后端监听端口。证书续期后重载反代。
 5. 两站分别拉取稳定规则与私库。提前保存备用地址，测试两端配置。授权轮换时主站立即失效，同时向备站发送签名撤销通知。若通知失败，管理页提示，需尽快检查备站并触发同步。旧地址在备站收到撤销或成功刷新授权前仍可能有效。新地址在下一次备站同步后生效。
+
+### 仅在备站允许写入撤销记录
+
+默认 systemd 服务对发布目录只读。备站收取签名通知前，按默认安装路径执行以下步骤。自定义 state 时需对应调整路径。
+
+```sh
+sudo install -d -m 700 -o proxy-policy -g proxy-policy /var/lib/proxy-policy/runtime/denied
+sudo install -d /etc/systemd/system/proxy-policy.service.d
+printf '%s\n' '[Service]' 'ReadWritePaths=/var/lib/proxy-policy/runtime/denied' | sudo tee /etc/systemd/system/proxy-policy.service.d/deny-only.conf
+sudo systemctl daemon-reload
+sudo systemctl restart proxy-policy.service
+```
+
+首次演练请新增临时测试设备并等两站同步，轮换该设备后检查原地址两端均返回 404。不要用正在使用的设备做轮换演练。
