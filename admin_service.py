@@ -111,7 +111,7 @@ class VaultStore:
                 private['sources'] = [{k: v for k, v in source.items() if k != 'daily_url'}
                                       for source in private['sources']]
                 replica = {'private': private, 'devices': [
-                    {k: d[k] for k in ('id', 'platform', 'channel', 'token_sha256') if k in d}
+                    {k: d[k] for k in ('id', 'platform', 'channel', 'token_sha256', 'client_uuid') if k in d}
                     for d in objects['devices.json.age']['devices']]}
                 encrypted = subprocess.run([self.config['age'], '-a', '-r', self.config['replica_recipient']],
                     input=json.dumps(replica).encode(), capture_output=True, check=True).stdout
@@ -372,7 +372,25 @@ class Panel:
         finally:
             self.operation_lock.release()
 
+    def device_usage(self):
+        if not self.config.get('replica_url'):
+            return {}
+        try:
+            stamp = str(int(time.time()))
+            key = Path(self.config['revocation_key']).read_bytes()
+            sig = hmac.new(key, ('usage:' + stamp).encode(), 'sha256').hexdigest()
+            req = urllib.request.Request(self.config['replica_url'] + '/replica-health',
+                headers={'X-Usage-Time': stamp, 'X-Usage-Signature': sig})
+            with urllib.request.urlopen(req, timeout=3) as resp:
+                snapshot = json.loads(resp.read(65536))
+            if abs(time.time() - snapshot['time']) <= 300:
+                return snapshot['rows']
+        except (OSError, KeyError, TypeError, ValueError):
+            pass
+        return {}
+
     def state(self):
+        usage_rows = self.device_usage()
         with self.transaction():
             revision, objects, _ = self.store.snapshot()
             devices = validate_devices(objects['devices.json.age']['devices'])
@@ -386,6 +404,8 @@ class Panel:
                     raise ValueError('Invalid subscription path')
                 rows.append({'id': device['id'], 'label': device.get('label', device['id']),
                              'platform': device['platform'], 'url': base + path,
+                             'dedicated': bool(device.get('client_uuid')),
+                             'traffic': usage_rows.get(hashlib.sha256(device.get('client_uuid','').encode()).hexdigest()),
                              'backup_url': backup + path if backup else None})
             runtime = Path(self.config['state']) / 'runtime'
             manifest = json.loads((runtime / 'stable.json').read_text())
@@ -420,6 +440,16 @@ class Panel:
             previous = {d['id']: d['token_sha256'] for d in objects['devices.json.age']['devices']}
             devices, links, device_id = mutate_devices(objects['devices.json.age']['devices'],
                 objects['client-links.json.age'], operation, data.get('id'), data.get('platform'), data.get('label'))
+            if operation == 'add' and objects['private.json.age'].get('fixed_ai'):
+                identity = str(data.get('client_uuid') or '').strip().lower()
+                legacy = {n.get('uuid') for src in objects['private.json.age']['sources']
+                          if src.get('self_hosted') for n in src['proxies']}
+                usage = self.device_usage()
+                key = hashlib.sha256(identity.encode()).hexdigest()
+                if not usage.get(key, {}).get('enabled') or identity in legacy:
+                    raise ValueError('Client identity unavailable')
+                devices[-1]['client_uuid'] = identity
+                validate_devices(devices)
             objects['devices.json.age']['devices'] = devices
             objects['client-links.json.age'] = links
             commit = self.store.commit(parent, objects, recipients, 'Owner panel: ' + operation + ' device authorization')
@@ -637,7 +667,10 @@ def handler(panel):
                         return
                     self.send(200, result, cookie=f'{COOKIE}=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Strict')
                 elif path == '/admin/api/add':
-                    self.send(200, panel.change_device('add', data))
+                    try:
+                        self.send(200, panel.change_device('add', data))
+                    except ValueError:
+                        self.send(400, {'error': '请检查设备名称、平台和独立客户端 UUID。新建客户端后请等待一分钟同步，不能重复绑定。'})
                 elif path == '/admin/api/replica':
                     self.send(200, panel.replica_health())
                 elif path == '/admin/api/airport':

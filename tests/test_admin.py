@@ -44,6 +44,27 @@ class FakeStore:
 
 
 class AdminTests(unittest.TestCase):
+    def test_fixed_identity_add_rotate_and_reuse(self):
+        import uuid
+        uid = str(uuid.uuid4())
+        store = FakeStore(secrets.token_urlsafe(32))
+        store.objects['private.json.age']['fixed_ai'] = True
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root/'runtime').mkdir()
+            panel = a.Panel(dict(state=tmp, base_url='https://example.invalid'), store)
+            if sys.platform == 'win32':
+                panel.transaction = contextlib.nullcontext
+            data = dict(label='Test',platform='windows',client_uuid=uid)
+            with self.assertRaises(ValueError):
+                panel.change_device('add',data)
+            panel.device_usage = lambda: {hashlib.sha256(uid.encode()).hexdigest():dict(enabled=True)}
+            result = panel.change_device('add',data)
+            panel.change_device('rotate',dict(id=result['id']))
+            self.assertEqual(store.objects['devices.json.age']['devices'][-1]['client_uuid'],uid)
+            with self.assertRaises(ValueError):
+                panel.change_device('add',data)
+
     def test_totp_vector_binding_replay_and_recovery(self):
         import base64
         test_secret = base64.b32encode(bytes(range(49, 58)) + b'0' + bytes(range(49, 58)) + b'0').decode()

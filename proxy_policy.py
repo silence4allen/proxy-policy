@@ -14,6 +14,8 @@ import secrets
 import shutil
 import subprocess
 import tempfile
+import time
+import uuid
 import urllib.parse
 import urllib.request
 import yaml
@@ -219,11 +221,19 @@ def build(private, platform, policy=None, *, ai_status=None):
             group['proxies'] = ['REJECT']
         if group['type'] in {'fallback', 'url-test'}:
             group['empty-fallback'] = 'REJECT'
+    if private.get('fixed_ai'):
+        if len(hosted) != 1:
+            raise MissingAIDefault('Fixed AI requires one self-hosted client')
+        ai = next(g for g in groups if g['name'] == '🤖 人工智能')
+        # Eliminate the old selection key as well as any automatic fallback.
+        manual = [n for n in ai['proxies'] if n in valid_until]
+        ai.update(type='select', proxies=['🖥️ 自建线路', *manual, '🛟 备用机场'])
+        groups[:] = [g for g in groups if g['name'] != 'AI-新加坡主备']
     references = {n['name'] for n in nodes} | {g['name'] for g in groups} | BUILTINS
     for group in groups:
         if any(n not in references for n in group['proxies']):
             raise ValueError('Unknown group reference')
-    if ai_status is not None:
+    if ai_status is not None and not private.get('fixed_ai'):
         by_name = {g['name']: g['proxies'] for g in groups}
         default = by_name.get('🤖 人工智能', [None])[0]
         eligible = {n for n, _, standby, verified in indexed if verified and not standby}
@@ -281,8 +291,13 @@ def atomic_write(path, data):
 def validate_devices(devices):
     if not isinstance(devices, list) or not devices:
         raise ValueError('A device table is required')
-    hashes = set()
+    hashes, identities = set(), set()
     for device in devices:
+        identity = device.get('client_uuid')
+        if identity is not None:
+            if not isinstance(identity, str) or str(uuid.UUID(identity)) != identity or identity in identities:
+                raise ValueError('Invalid or reused client identity')
+            identities.add(identity)
         digest = device.get('token_sha256', '')
         if not re.fullmatch('[a-f0-9]{64}', digest) or digest in hashes:
             raise ValueError('Invalid or duplicated device token hash')
@@ -348,6 +363,19 @@ def activate(runtime, release, channel):
     atomic_write(runtime / (channel + '.json'), json.dumps(manifest).encode())
 
 
+def personalize(data, device):
+    identity = device.get('client_uuid')
+    if not identity:
+        return data
+    config = yaml.safe_load(data)
+    group = next((g for g in config['proxy-groups'] if g['name'] == '🖥️ 自建线路'), None)
+    nodes = [n for n in config['proxies'] if group and n['name'] in group['proxies']]
+    if len(nodes) != 1 or nodes[0]['type'] != 'vless' or 'uuid' not in nodes[0]:
+        raise ValueError('Missing dedicated client template')
+    nodes[0]['uuid'] = identity
+    return yaml.safe_dump(config, allow_unicode=True, sort_keys=False).encode()
+
+
 def handler(runtime, devices=None):
     runtime = Path(runtime)
     class Handler(http.server.BaseHTTPRequestHandler):
@@ -377,6 +405,21 @@ def handler(runtime, devices=None):
                 try:
                     m = json.loads((runtime / 'stable.json').read_bytes())
                     sync = json.loads((runtime / 'sync-status.json').read_bytes())
+                    stamp = self.headers.get('X-Usage-Time', '')
+                    if stamp:
+                        key = (runtime / 'revocation.key').read_bytes()
+                        tag = hmac.new(key, ('usage:' + stamp).encode(), 'sha256').hexdigest()
+                        if abs(time.time() - int(stamp)) > 60 or not hmac.compare_digest(
+                                tag, self.headers.get('X-Usage-Signature', '')):
+                            raise ValueError()
+                        data = (runtime / 'usage.json').read_bytes()
+                        self.send_response(200)
+                        self.send_header('Content-Type', 'application/json')
+                        self.send_header('Cache-Control', 'no-store')
+                        self.send_header('Content-Length', str(len(data)))
+                        self.end_headers()
+                        self.wfile.write(data)
+                        return
                     data = json.dumps(dict(policy=m['policy'], generated_at=m['generated_at'],
                                            ok=sync['ok'], using_cache=sync.get('using_cache', False),
                                            release=m['release'])).encode()
@@ -443,6 +486,7 @@ def handler(runtime, devices=None):
                     data = (runtime / 'releases' / release / filename).read_bytes()
                     if hashlib.sha256(data).hexdigest() != manifest['files'][filename]:
                         raise ValueError()
+                    data = personalize(data, device)
             except (OSError, ValueError, KeyError):
                 self.send_error(503)
                 return

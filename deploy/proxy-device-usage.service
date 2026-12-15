@@ -1,0 +1,12 @@
+[Unit]
+Description=Read-only per-client traffic snapshot
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I /opt/proxy-policy/device_usage.py
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/proxy-policy/runtime
+PrivateTmp=yes
+ProtectHome=yes
+PrivateNetwork=yes
+UMask=0077
