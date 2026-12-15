@@ -10,7 +10,8 @@
         "🇹🇼 台湾自动",
         "🇰🇷 韩国自动",
         "🇺🇸 美国自动",
-        "手动备用",
+        "📋 全部节点",
+        "🛟 备用机场",
         "DIRECT"
       ]
     },
@@ -89,6 +90,11 @@
         "🇺🇸 美国自动",
         "DIRECT"
       ]
+    },
+    {
+      "name": "📋 全部节点",
+      "type": "select",
+      "selector": "all-primary"
     },
     {
       "name": "🇭🇰 香港自动",
@@ -175,7 +181,7 @@
       "hidden": true
     },
     {
-      "name": "手动备用",
+      "name": "🛟 备用机场",
       "type": "select",
       "empty-fallback": "REJECT",
       "selector": "standby"
@@ -695,5 +701,5 @@
     "GEOIP,CN,DIRECT,no-resolve",
     "MATCH,🌐 节点选择"
   ],
-  "version": "2026.12.13.3"
+  "version": "2026.12.15.1"
 }

@@ -85,19 +85,28 @@ class PolicyTests(unittest.TestCase):
         for platform in p.PLATFORMS:
             config = p.build(private(), platform)
             groups = config['proxy-groups']
-            self.assertEqual(len(groups), 15)
+            self.assertEqual(len(groups), 16)
             self.assertEqual([g['name'] for g in groups[:7]], list(defaults))
             for g in groups[:7]:
                 self.assertEqual(g['type'], 'select')
                 self.assertEqual(g['proxies'][0], defaults[g['name']])
                 self.assertFalse(g.get('hidden'))
-            self.assertIn('手动备用', groups[0]['proxies'])
-            self.assertFalse(group(config, '手动备用').get('hidden'))
+            self.assertIn('🛟 备用机场', groups[0]['proxies'])
+            self.assertFalse(group(config, '🛟 备用机场').get('hidden'))
             self.assertNotIn('append-verified-regions', group(config, '🤖 人工智能'))
             actions = {g['name'] for g in groups} | p.BUILTINS
             for rule in config['rules']:
                 fields = rule.split(',')
                 self.assertIn(fields[1 if fields[0] == 'MATCH' else 2], actions, rule)
+
+    def test_all_and_standby_filter_notices_without_losing_other_regions(self):
+        v = private([node('France', 'fr.invalid'), node('剩余流量 88 GB', 'other.invalid')])
+        v['sources'].append(dict(id='extra', standby=True, proxies=[
+            node('TW backup', 'tw.invalid'), node('防失联 https://example.invalid')]))
+        cfg = p.build(v, 'ios')
+        self.assertEqual(group(cfg, '📋 全部节点')['proxies'], ['primary::France'])
+        self.assertEqual(group(cfg, '🛟 备用机场')['proxies'], ['extra::TW backup'])
+        self.assertEqual(len(cfg['proxies']), 2)
 
     def test_route_consolidation(self):
         rules = p.build(private([]), 'android')['rules']

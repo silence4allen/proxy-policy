@@ -2,6 +2,8 @@
 import argparse
 import datetime as dt
 import json
+import hashlib
+import yaml
 import os
 from pathlib import Path
 import re
@@ -52,7 +54,30 @@ def prune(runtime, keep=24):
             shutil.rmtree(path)
 
 
-def synchronize(config):
+def restore_previous(private, runtime):
+    # Only reuse an authenticated release for the same set of inputs.
+    key = hashlib.sha256(json.dumps(private, sort_keys=True).encode()).hexdigest()
+    try:
+        manifest = json.loads((runtime / 'stable.json').read_bytes())
+        if manifest['provenance'].get('inputs') != key:
+            return key
+        data = (runtime / 'releases' / manifest['release'] / 'android.yaml').read_bytes()
+        if hashlib.sha256(data).hexdigest() != manifest['files']['android.yaml']:
+            return key
+        nodes = yaml.safe_load(data)['proxies']
+        for source in private['sources']:
+            prefix = source['id'] + '::'
+            cached = [dict(n, name=n['name'][len(prefix):]) for n in nodes if n['name'].startswith(prefix)]
+            if cached:
+                source['proxies'] = cached
+        private['_subscription_metadata'] = manifest['subscription']
+    except (OSError, KeyError, ValueError, yaml.YAMLError):
+        pass
+    return key
+
+
+def synchronize(config, *, imported=False):
+
     state = Path(config['state']).resolve()
     state.mkdir(parents=True, exist_ok=True, mode=0o700)
     runtime = state / 'runtime'
@@ -68,16 +93,36 @@ def synchronize(config):
         vault_rev, vault_read = git_snapshot(state / 'repos/vault.git', config['vault_url'],
             'main', config['vault_ssh_key'], config['known_hosts'])
         policy = json.loads(policy_read('policy/policy.json'))
-        private = decrypt_bytes(vault_read('private.json.age'), config['identity'], config['age'])
-        devices = validate_devices(decrypt_bytes(vault_read('devices.json.age'), config['identity'], config['age'])['devices'])
+        def load(name):
+            return decrypt_bytes(vault_read(name), config['identity'], config['age'])
+        if config.get('replica'):
+            snapshot = load('replica.json.age')
+            private = snapshot['private']
+            devices = validate_devices(snapshot['devices'])
+        else:
+            private = load('private.json.age')
+            devices = validate_devices(load('devices.json.age')['devices'])
         # Revocations must not wait for the airport or configuration build to succeed.
         atomic_write(runtime / 'authorized-devices.json', json.dumps(devices).encode())
-        refreshed = refresh_sources(private, require_userinfo=True)
-        manifest = publish(refreshed, runtime, Path(config['core']), 'stable',
-            config['core_data'], policy=policy, devices=devices,
-            provenance={'policy_commit': policy_rev, 'vault_commit': vault_rev}, require_ai=True)
+        inputs = restore_previous(private, runtime)
+        def release(data):
+            return publish(data, runtime, Path(config['core']), 'stable',
+                config['core_data'], policy=policy, devices=devices,
+                provenance={'policy_commit': policy_rev, 'vault_commit': vault_rev, 'inputs': inputs},
+                require_ai=True)
+        stale = False
+        if imported or not any(s.get('subscription') and s.get('mode') != 'manual' for s in private['sources']):
+            manifest = release(private)
+        else:
+            try:
+                manifest = release(refresh_sources(private, require_userinfo=True))
+            except ValueError:
+                if not private.get('_subscription_metadata'):
+                    raise
+                manifest = release(private)
+                stale = True
         atomic_write(status_path, json.dumps({'ok': True, 'attempted_at': attempted,
-            'ai_review_by': manifest.get('ai_review_by'),
+            'using_cache': stale, 'ai_review_by': manifest.get('ai_review_by'),
             'last_success_at': dt.datetime.now(dt.timezone.utc).isoformat(), 'release': manifest['release']}).encode())
         try:
             prune(runtime, config.get('keep_releases', 24))

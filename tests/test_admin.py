@@ -44,6 +44,33 @@ class FakeStore:
 
 
 class AdminTests(unittest.TestCase):
+    def test_manual_import_strips_url_and_validates_before_commit(self):
+        from unittest.mock import patch
+        import admin_service as admin
+        store = FakeStore(secrets.token_urlsafe(32))
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = Path(tmp) / 'sync.json'
+            cfg.write_text(json.dumps(dict(state=tmp, core='mock', core_data=tmp)))
+            panel = admin.Panel(dict(state=tmp, sync_config=str(cfg)), store)
+            panel.transaction = contextlib.nullcontext
+            result = dict(sources=[dict(id='primary', proxies=[dict(name='SG')])],
+                          _subscription_metadata=dict(observed_at='first'))
+            with patch.object(admin, 'check_source'), patch.object(admin, 'refresh_sources', return_value=result), \
+                    patch.object(admin, 'publish') as publish, patch.object(admin, 'synchronize'):
+                data = dict(url='https://example.invalid/demo', mode='manual')
+                before = copy.deepcopy(store.objects)
+                publish.side_effect = ValueError()
+                with self.assertRaises(ValueError):
+                    panel.update_airport(data)
+                self.assertEqual(before, store.objects)
+                publish.side_effect = None
+                self.assertFalse(panel.update_airport(data)['requires_sync'])
+                private = store.objects['private.json.age']
+                self.assertNotIn('subscription', private['sources'][0])
+                self.assertEqual(private['_subscription_metadata']['observed_at'], 'first')
+                panel.update_airport(dict(data, mode='auto'))
+                self.assertEqual(store.objects['private.json.age']['sources'][0]['subscription'], data['url'])
+
     def test_rotation_and_new_device_are_distinct(self):
         token = secrets.token_urlsafe(32)
         store = FakeStore(token)

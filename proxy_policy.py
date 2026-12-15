@@ -46,6 +46,13 @@ def region(name, override=None):
     return matches[0] if len(matches) == 1 else None
 
 
+NOTICE = re.compile(r'https?://|剩余流量|流量剩余|套餐到期|到期时间|重置日期|距离下次|电报群|防失联|超过\d+多个节点|官网地址|订阅地址|更新订阅|traffic left|expire date', re.I)
+
+
+def usable_nodes(nodes):
+    return [n for n in nodes if not NOTICE.search(n['name'])]
+
+
 class HTTPSOnly(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         if urllib.parse.urlparse(newurl).scheme != 'https':
@@ -85,12 +92,12 @@ def userinfo_header(fields):
 
 def refresh_sources(private, require_userinfo=False, opener=None):
     private = copy.deepcopy(private)
-    opener = opener or urllib.request.build_opener(HTTPSOnly())
+    opener = opener or urllib.request.build_opener(urllib.request.ProxyHandler({}), HTTPSOnly())
     usage_source = private.get('usage_source', 'primary')
-    private.pop('_subscription_metadata', None)
+    # Manual imports retain the original quota observation time.
     for source in private['sources']:
         url = source.get('subscription')
-        if not url:
+        if not url or source.get('mode') == 'manual':
             continue
         if urllib.parse.urlparse(url).scheme != 'https':
             raise ValueError('Subscription must use HTTPS')
@@ -103,7 +110,11 @@ def refresh_sources(private, require_userinfo=False, opener=None):
             nodes = yaml.safe_load(data)['proxies']
             if not isinstance(nodes, list) or not nodes:
                 raise ValueError()
+            nodes = usable_nodes(nodes)
+            if not nodes:
+                raise ValueError()
             source['proxies'] = nodes
+            source['imported_at'] = dt.datetime.now(dt.timezone.utc).isoformat()
             if source['id'] == usage_source:
                 private['_subscription_metadata'] = {
                     'source': usage_source, 'userinfo': usage,
@@ -139,7 +150,7 @@ def build(private, platform, policy=None, *, ai_status=None):
         if not re.fullmatch(r'[A-Za-z0-9_-]{1,40}', sid) or sid in ids:
             raise ValueError('Source id must be unique and portable')
         ids.add(sid)
-        for original in source.get('proxies', []):
+        for original in usable_nodes(source.get('proxies', [])):
             node = copy.deepcopy(original)
             if not isinstance(node, dict) or not isinstance(node.get('name'), str) or not isinstance(node.get('server'), str):
                 raise ValueError('Node must include a name and server')
@@ -178,7 +189,9 @@ def build(private, platform, policy=None, *, ai_status=None):
     for group in groups:
         selector = group.pop('selector', None)
         if selector:
-            if selector == 'standby':
+            if selector == 'all-primary':
+                candidates = [n for n, _, standby, _ in indexed if not standby]
+            elif selector == 'standby':
                 candidates = [n for n, _, standby, _ in indexed if standby]
             elif selector == 'AI':
                 candidates = [n for n, _, standby, verified in indexed if verified and not standby]
@@ -330,7 +343,41 @@ def handler(runtime, devices=None):
         def log_message(self, *_):
             pass  # Subscription tokens and paths must never be logged.
 
+        def do_POST(self):
+            # A secondary can only deny a digest. It cannot add or modify grants.
+            try:
+                if self.path != '/revoke' or int(self.headers.get('Content-Length', 0)) != 64:
+                    raise ValueError()
+                key = (runtime / 'revocation.key').read_bytes()
+                body = self.rfile.read(64)
+                if (len(key) < 32 or not re.fullmatch(b'[a-f0-9]{64}', body) or
+                        not hmac.compare_digest(hmac.new(key, body, 'sha256').hexdigest(),
+                                                self.headers.get('X-Signature', ''))):
+                    raise ValueError()
+                atomic_write(runtime / 'denied' / body.decode(), b'1')
+            except (ValueError, OSError, TypeError):
+                self.send_error(404)
+                return
+            self.send_response(204)
+            self.end_headers()
+
         def do_GET(self):
+            if self.path == '/replica-health' and (runtime / 'revocation.key').exists():
+                try:
+                    m = json.loads((runtime / 'stable.json').read_bytes())
+                    sync = json.loads((runtime / 'sync-status.json').read_bytes())
+                    data = json.dumps(dict(policy=m['policy'], generated_at=m['generated_at'],
+                                           ok=sync['ok'], using_cache=sync.get('using_cache', False),
+                                           release=m['release'])).encode()
+                except (OSError, ValueError, KeyError):
+                    self.send_error(503)
+                    return
+                self.send_response(200)
+                self.send_header('Content-Type', 'application/json')
+                self.send_header('Content-Length', str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+                return
             self.respond(False)
 
         def do_HEAD(self):
@@ -357,7 +404,7 @@ def handler(runtime, devices=None):
                     table = validate_devices(json.loads(authorization.read_text()))
                 digest = hashlib.sha256(token.encode()).hexdigest()
                 device = next((d for d in table if hmac.compare_digest(d['token_sha256'], digest)), None)
-                if (not device or channel != device.get('channel', 'stable') or
+                if (not device or (runtime / 'denied' / digest).exists() or channel != device.get('channel', 'stable') or
                         filename not in {device['platform'] + '.yaml', 'status.json'}):
                     self.send_error(404)
                     return

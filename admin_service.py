@@ -16,7 +16,10 @@ import tempfile
 import threading
 import time
 import urllib.parse
-from proxy_policy import atomic_write, decrypt_bytes, validate_devices
+import urllib.request
+import socket
+import ipaddress
+from proxy_policy import atomic_write, decrypt_bytes, validate_devices, publish, refresh_sources, usable_nodes, HTTPSOnly
 from sync_service import git_snapshot, synchronize
 
 COOKIE = '__Host-policy-admin'
@@ -84,6 +87,14 @@ class VaultStore:
                 return subprocess.run(base + arguments, input=data, env=env, check=True,
                                       capture_output=True, timeout=60).stdout.decode().strip()
             run(['read-tree', parent])
+            if self.config.get('replica_recipient'):
+                replica = {'private': objects['private.json.age'], 'devices': [
+                    {k: d[k] for k in ('id', 'platform', 'channel', 'token_sha256') if k in d}
+                    for d in objects['devices.json.age']['devices']]}
+                encrypted = subprocess.run([self.config['age'], '-a', '-r', self.config['replica_recipient']],
+                    input=json.dumps(replica).encode(), capture_output=True, check=True).stdout
+                blob = run(['hash-object', '-w', '--stdin'], encrypted)
+                run(['update-index', '--add', '--cacheinfo', '100644,' + blob + ',replica.json.age'])
             for name in FILES:
                 encrypted = subprocess.run([self.config['age'], '-a', '-R', str(recipient_file)],
                     input=json.dumps(objects[name], ensure_ascii=False).encode(), capture_output=True, check=True).stdout
@@ -100,6 +111,20 @@ class VaultStore:
             # Ordinary non-fast-forward rejection protects concurrent external edits.
             run(['push', self.config['vault_url'], commit + ':refs/heads/main'])
             return commit
+
+
+def check_source(url):
+    u = urllib.parse.urlsplit(url)
+    if (u.scheme != 'https' or not u.hostname or u.username or u.password or
+            any(not ipaddress.ip_address(a[4][0]).is_global
+                for a in socket.getaddrinfo(u.hostname, u.port or 443))):
+        raise ValueError('Invalid public source')
+
+
+class PublicRedirect(HTTPSOnly):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        check_source(newurl)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
 class Panel:
@@ -237,13 +262,15 @@ class Panel:
             devices = validate_devices(objects['devices.json.age']['devices'])
             links = objects['client-links.json.age']
             base = self.config['base_url']
+            backup = self.config.get('replica_url')
             rows = []
             for device in devices:
                 path = links['url_paths'].get(device['id'], '')
                 if not re.fullmatch(r'/s/[A-Za-z0-9_-]{40,}/(?:stable|test)/(?:windows|macos|openclash|android|ios)\.yaml', path):
                     raise ValueError('Invalid subscription path')
                 rows.append({'id': device['id'], 'label': device.get('label', device['id']),
-                             'platform': device['platform'], 'url': base + path})
+                             'platform': device['platform'], 'url': base + path,
+                             'backup_url': backup + path if backup else None})
             runtime = Path(self.config['state']) / 'runtime'
             manifest = json.loads((runtime / 'stable.json').read_text())
             usage = manifest.get('subscription') or {}
@@ -253,24 +280,43 @@ class Panel:
                 sync = json.loads((runtime / 'sync-status.json').read_text())
             except (OSError, ValueError):
                 sync = {}
-            return {'devices': rows, 'revision': revision, 'release': manifest['release'],
+            sources = objects['private.json.age']['sources']
+            return {'sources': [{'id': s['id'], 'standby': bool(s.get('standby')),
+                                 'mode': s.get('mode', 'auto' if s.get('subscription') else 'manual'),
+                                 'count': len(usable_nodes(s.get('proxies', []))),
+                                 'imported_at': s.get('imported_at')} for s in sources],
+                    'policy': manifest.get('policy'), 'generated_at': manifest.get('generated_at'),
+                    'replica': bool(backup), 'devices': rows, 'revision': revision, 'release': manifest['release'],
                     'remaining_bytes': max(0, total - info.get('upload', 0) - info.get('download', 0)) if total else None,
                     'total_bytes': total or None, 'expiry_unix': info.get('expire') or None,
                     'usage_observed_at': usage.get('observed_at'),
                     'last_sync': {k: sync.get(k) for k in ('ok', 'attempted_at', 'last_success_at',
-                                                          'ai_review_by', 'ai_missing')},
+                                                          'ai_review_by', 'ai_missing', 'using_cache')},
                     'rotation_mode': 'immediate', 'csrf': None}
 
     def change_device(self, operation, data):
         with self.transaction():
             parent, objects, recipients = self.store.snapshot()
+            previous = {d['id']: d['token_sha256'] for d in objects['devices.json.age']['devices']}
             devices, links, device_id = mutate_devices(objects['devices.json.age']['devices'],
                 objects['client-links.json.age'], operation, data.get('id'), data.get('platform'), data.get('label'))
             objects['devices.json.age']['devices'] = devices
             objects['client-links.json.age'] = links
             commit = self.store.commit(parent, objects, recipients, 'Owner panel: ' + operation + ' device authorization')
             atomic_write(Path(self.config['state']) / 'runtime/authorized-devices.json', json.dumps(devices).encode())
-            return {'ok': True, 'id': device_id, 'url': self.config['base_url'] + links['url_paths'][device_id],
+            revoked = True
+            if operation == 'rotate' and self.config.get('replica_url'):
+                try:
+                    key = Path(self.config['revocation_key']).read_bytes()
+                    body = previous[device_id].encode()
+                    sig = hmac.new(key, body, 'sha256').hexdigest()
+                    req = urllib.request.Request(self.config['replica_url'] + '/revoke',
+                                                 data=body, headers={'X-Signature': sig})
+                    with urllib.request.urlopen(req, timeout=5) as resp:
+                        revoked = resp.status == 204
+                except Exception:
+                    revoked = False
+            return {'ok': True, 'replica_revoked': revoked, 'id': device_id, 'url': self.config['base_url'] + links['url_paths'][device_id],
                     'revision': commit, 'old_url_revoked': operation == 'rotate'}
 
     def update_airport(self, data):
@@ -279,14 +325,44 @@ class Panel:
         if (not isinstance(url, str) or len(url) > 4096 or parsed.scheme != 'https' or
                 not parsed.hostname or parsed.username or parsed.password or any(c.isspace() for c in url)):
             raise ValueError('A valid HTTPS subscription URL is required')
-        # Never fetch arbitrary form URLs here. The configured refresh worker performs
-        # the existing HTTPS subscription validation on the next explicit/hourly sync.
+        mode = data.get('mode', 'manual')
+        if mode not in ('manual', 'auto'):
+            raise ValueError('Invalid mode')
+        check_source(url)
         with self.transaction():
             parent, objects, recipients = self.store.snapshot()
-            source = next(s for s in objects['private.json.age']['sources'] if s['id'] == 'primary')
-            source['subscription'] = url
-            revision = self.store.commit(parent, objects, recipients, 'Owner panel: update primary airport subscription')
-            return {'ok': True, 'revision': revision, 'requires_sync': True}
+            private = objects['private.json.age']
+            sid = data.get('source', 'primary')
+            source = next(s for s in private['sources'] if s['id'] == sid)
+            primary = sid == private.get('usage_source', 'primary')
+            source.update(mode='auto', subscription=url)
+            result = refresh_sources({'sources': [source], 'usage_source': private.get('usage_source', 'primary')},
+                require_userinfo=primary, opener=urllib.request.build_opener(urllib.request.ProxyHandler({}), PublicRedirect()))
+            source.update(result['sources'][0])
+            source['mode'] = mode
+            if mode == 'manual':
+                source.pop('subscription')
+            if primary:
+                private['_subscription_metadata'] = result['_subscription_metadata']
+            config = json.loads(Path(self.config['sync_config']).read_text())
+            with tempfile.TemporaryDirectory(dir=config['state']) as tmp:
+                publish(private, tmp, Path(config['core']), core_data=config['core_data'], require_ai=True)
+            revision = self.store.commit(parent, objects, recipients, 'Import verified source snapshot')
+            try:
+                synchronize(config, imported=True)
+            except RuntimeError:
+                return {'ok': True, 'revision': revision, 'requires_sync': True}
+            return {'ok': True, 'revision': revision, 'requires_sync': False}
+
+    def replica_health(self):
+        if not self.config.get('replica_url'):
+            return {'configured': False}
+        try:
+            with urllib.request.urlopen(self.config['replica_url'] + '/replica-health', timeout=5) as r:
+                value = json.loads(r.read(2048))
+                return {k: value.get(k) for k in ('policy', 'generated_at', 'ok', 'using_cache')}
+        except Exception:
+            return {'unreachable': True}
 
     def sync(self):
         with self.transaction():
@@ -407,6 +483,8 @@ def handler(panel):
                     self.send(200, result, cookie=f'{COOKIE}=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Strict')
                 elif path == '/admin/api/add':
                     self.send(200, panel.change_device('add', data))
+                elif path == '/admin/api/replica':
+                    self.send(200, panel.replica_health())
                 elif path == '/admin/api/airport':
                     self.send(200, panel.update_airport(data))
                 elif path == '/admin/api/sync':

@@ -88,6 +88,58 @@ class SyncTests(unittest.TestCase):
                 server.server_close()
                 thread.join()
 
+    def test_manual_keeps_import_time_and_never_fetches(self):
+        opener = unittest.mock.Mock()
+        meta = dict(userinfo=dict(upload=1, download=2, total=10), observed_at='original')
+        v = {'sources': [dict(id='primary', mode='manual', subscription='https://old.invalid')],
+             '_subscription_metadata': meta}
+        self.assertEqual(p.refresh_sources(v, True, opener), v)
+        opener.open.assert_not_called()
+
+    def test_last_release_cache_is_scoped_to_input(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            v = {'sources': [dict(id='primary', proxies=[])]}
+            key = s.restore_previous(v, root)
+            data = b'proxies: [{name: "primary::SG1"}]'
+            folder = root / 'releases' / 'demo'
+            folder.mkdir(parents=True)
+            (folder / 'android.yaml').write_bytes(data)
+            manifest = dict(release='demo', subscription=dict(observed_at='then'),
+                            provenance=dict(inputs=key), files={'android.yaml': hashlib.sha256(data).hexdigest()})
+            (root / 'stable.json').write_text(json.dumps(manifest))
+            changed = dict(v, revision=2)
+            s.restore_previous(changed, root)
+            self.assertFalse(changed['sources'][0]['proxies'])
+            s.restore_previous(v, root)
+            self.assertEqual(v['sources'][0]['proxies'][0]['name'], 'SG1')
+            self.assertEqual(v['_subscription_metadata']['observed_at'], 'then')
+
+    def test_signed_revocation_cannot_be_undone_by_old_snapshot(self):
+        import hmac
+        import secrets
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            key = secrets.token_bytes(32)
+            (root / 'revocation.key').write_bytes(key)
+            server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), p.handler(root))
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            body = hashlib.sha256(b'demo').hexdigest().encode()
+            try:
+                req = urllib.request.Request(f'http://127.0.0.1:{server.server_port}/revoke', data=body)
+                with self.assertRaises(urllib.error.HTTPError):
+                    urllib.request.urlopen(req)
+                self.assertFalse((root / 'denied').exists())
+                req.add_header('X-Signature', hmac.new(key, body, 'sha256').hexdigest())
+                with urllib.request.urlopen(req) as r:
+                    self.assertEqual(r.status, 204)
+                self.assertTrue((root / 'denied' / body.decode()).exists())
+            finally:
+                server.shutdown()
+                server.server_close()
+                thread.join()
+
     def test_worker_failure_keeps_previous_and_reports_staleness(self):
         with tempfile.TemporaryDirectory() as temp:
             runtime = Path(temp) / 'runtime'
