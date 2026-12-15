@@ -27,7 +27,7 @@ function clientPicker(device){
 }
 
 function notice(message,error=false){const target=el('login').hidden?el('notice'):el('login-notice');for(const id of ['notice','login-notice'])el(id).textContent='';target.textContent=message;target.classList.toggle('error',error);document.querySelectorAll('.dialog-notice').forEach(n=>n.remove());const dialog=document.querySelector('dialog[open]');if(dialog&&message){el('notice').textContent='';const n=document.createElement('p');n.className='dialog-notice'+(error?' error':'');n.setAttribute('role','status');n.textContent=message;dialog.append(n);}}
-function loginView(){factorReset();loginStep(false);csrf='';el('notice').textContent='';document.querySelectorAll('dialog[open]').forEach(d=>d.close());el('login').hidden=false;el('panel').hidden=true;el('logout').hidden=true;el('devices').replaceChildren();el('qr-image').removeAttribute('src');qrDevice=null;el('password-form').reset();el('password-form').querySelectorAll('input[name]').forEach(i=>i.type='password');el('airport-form').reset();}
+function loginView(){el("session-progress").hidden=true;factorReset();loginStep(false);csrf='';el('notice').textContent='';document.querySelectorAll('dialog[open]').forEach(d=>d.close());el('login').hidden=false;el('panel').hidden=true;el('logout').hidden=true;el('devices').replaceChildren();el('qr-image').removeAttribute('src');qrDevice=null;el('password-form').reset();el('password-form').querySelectorAll('input[name]').forEach(i=>i.type='password');el('airport-form').reset();}
 async function api(path,data){const response=await fetch('/admin/api/'+path,{method:data?'POST':'GET',credentials:'same-origin',cache:'no-store',headers:data?{'Content-Type':'application/json','X-CSRF-Token':csrf}:{},body:data?JSON.stringify(data):undefined});const result=await response.json();if(response.status===401){if(path==='login')throw new Error(result.error||'账号或密码错误');loginView();const error=new Error('请登录后继续管理订阅。');error.unauthorized=true;throw error;}if(!response.ok)throw new Error(result.error||'操作未完成，请稍后重试');return result;}
 async function task(action,options={}){if(busy)return;busy=true;const loginButton=el('login-submit');if(options.login||options.initial){loginButton.textContent=options.initial?'正在连接…':'正在登录…';loginButton.classList.add('loading');el('login-form').setAttribute('aria-busy','true');}document.querySelectorAll('button:not([data-tab]):not([data-close])').forEach(b=>b.disabled=true);el('panel').setAttribute('aria-busy','true');try{await action();}catch(error){notice(options.initial&&error.unauthorized?'':error.message,!error.unauthorized);}finally{busy=false;document.querySelectorAll('button').forEach(b=>b.disabled=false);el('panel').removeAttribute('aria-busy');loginButton.textContent=el('login-code').hidden?'登录订阅中心 →':'验证并登录';loginButton.classList.remove('loading');el('login-form').removeAttribute('aria-busy');}}
 function time(value,dateOnly=false){return value?new Date(value).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit',...(dateOnly?{}:{hour:'2-digit',minute:'2-digit'}),hour12:false}):'暂无数据';}
@@ -126,7 +126,7 @@ function renderSettings(state){
  el('probe').hidden=!state.replica;
  if(state.replica)probeReplica();else el('backup-health').textContent='尚未配置';
 }
-async function load(){const state=await api('state');csrf=state.csrf;el('login').hidden=true;el('panel').hidden=false;el('logout').hidden=false;const hasQuota=state.total_bytes>0&&state.remaining_bytes!=null;const percent=hasQuota?Math.min(100,Math.max(0,state.remaining_bytes/state.total_bytes*100)):null;el('quota-number').replaceChildren(document.createTextNode(gib(state.remaining_bytes)));const unit=document.createElement('small');unit.textContent=' / '+gib(state.total_bytes)+' GiB';el('quota-number').append(unit);el('quota-percent').textContent=hasQuota?percent.toFixed(1)+'% 剩余':'机场未提供';el('quota-progress').value=percent||0;el('quota-progress').hidden=!hasQuota;el('quota-detail').textContent='用量快照 · '+time(state.usage_observed_at);el('expiry').textContent=state.expiry_unix?time(state.expiry_unix*1000,true):'机场未提供';el('sync-state').textContent=state.last_sync.ok===true?'已同步':state.last_sync.ok===false?'需要检查':'等待首次同步';el('sync-dot').classList.toggle('ok',state.last_sync.ok===true);el('sync-time').textContent=syncDetail(state.last_sync);el('device-count').textContent=state.devices.length;el('devices').replaceChildren(...state.devices.map(renderDevice));el('source-time').textContent='机场数据获取时间：'+time(state.usage_observed_at)+'（北京时间）';renderSettings(state);el('release-info').textContent='当前发布版本：'+state.release;return state;}
+async function load(){const state=await api('state');csrf=state.csrf;el('session-progress').hidden=true;el('login').hidden=true;el('panel').hidden=false;el('logout').hidden=false;const hasQuota=state.total_bytes>0&&state.remaining_bytes!=null;const percent=hasQuota?Math.min(100,Math.max(0,state.remaining_bytes/state.total_bytes*100)):null;el('quota-number').replaceChildren(document.createTextNode(gib(state.remaining_bytes)));const unit=document.createElement('small');unit.textContent=' / '+gib(state.total_bytes)+' GiB';el('quota-number').append(unit);el('quota-percent').textContent=hasQuota?percent.toFixed(1)+'% 剩余':'机场未提供';el('quota-progress').value=percent||0;el('quota-progress').hidden=!hasQuota;el('quota-detail').textContent='用量快照 · '+time(state.usage_observed_at);el('expiry').textContent=state.expiry_unix?time(state.expiry_unix*1000,true):'机场未提供';el('sync-state').textContent=state.last_sync.ok===true?'已同步':state.last_sync.ok===false?'需要检查':'等待首次同步';el('sync-dot').classList.toggle('ok',state.last_sync.ok===true);el('sync-time').textContent=syncDetail(state.last_sync);el('device-count').textContent=state.devices.length;el('devices').replaceChildren(...state.devices.map(renderDevice));el('source-time').textContent='机场数据获取时间：'+time(state.usage_observed_at)+'（北京时间）';renderSettings(state);el('release-info').textContent='当前发布版本：'+state.release;return state;}
 document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>tab(b.dataset.tab));document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>el(b.dataset.close).close());el('qr-dialog').addEventListener('close',()=>{el('qr-image').removeAttribute('src');qrDevice=null;});el('qr-image').onload=()=>{el('qr-image').hidden=false;el('qr-status').textContent='二维码仅在本服务生成，请勿公开分享。';};el('qr-image').onerror=()=>{el('qr-image').hidden=true;el('qr-status').textContent='二维码暂时无法加载，请刷新页面后重试，或复制最新地址导入。';};el('qr-copy').onclick=()=>qrDevice&&copy(qrDevice);el('add-open').onclick=()=>el('add-dialog').showModal();
 const loginForm=el('login-form');
 function loginStep(required){
@@ -156,11 +156,11 @@ loginForm.onsubmit=event=>{
    return;
   }
   csrf=result.csrf;
+  el('login').hidden=true;
   loginForm.elements.password.value='';
   loginStep(false);
   tab('devices-view');
-  await load();
-  notice('');
+  await openPanel();
  },{login:true});
 };
 el('refresh').onclick=()=>task(async()=>{notice('正在读取最新记录…');await load();notice('页面数据已更新。');});
@@ -183,4 +183,25 @@ el('airport-form').onsubmit=async event=>{
 el('show-passwords').onchange=event=>{el('password-form').querySelectorAll('input[name]').forEach(input=>input.type=event.target.checked?'text':'password');};
 el('password-form').onsubmit=event=>{event.preventDefault();const form=event.target;const data=Object.fromEntries(new FormData(form));if(data.new_password!==data.confirm_password){notice('两次输入的新密码不一致。',true);form.elements.confirm_password.focus();return;}task(async()=>{notice('正在验证当前密码并保存…');await api('password',data);form.reset();form.querySelectorAll('input[name]').forEach(input=>input.type='password');loginView();notice('密码已修改，所有管理会话已退出。请使用新密码登录。');el('login-form').elements.password.focus();});};
 el('logout').onclick=()=>task(async()=>{await api('logout',{});loginView();notice('已安全退出登录。');});
-task(async()=>{await load();notice('');},{initial:true});
+async function openPanel(){
+ const progress=el('session-progress');
+ progress.hidden=false;
+ el('session-title').textContent=csrf?'验证成功，正在加载订阅…':'正在检查登录状态…';
+ el('session-detail').textContent='';
+ el('session-retry').hidden=true;
+ try{
+  await load();
+  notice('');
+ }catch(error){
+  if(error.unauthorized){
+   notice('');
+   return;
+  }
+  if(progress.hidden)throw error;
+  el('session-title').textContent=csrf?'已登录，暂时无法加载订阅':'暂时无法检查登录状态';
+  el('session-detail').textContent=error.message;
+  el('session-retry').hidden=false;
+ }
+}
+el('session-retry').onclick=()=>task(openPanel);
+task(openPanel,{initial:true});
