@@ -1,5 +1,6 @@
 """Authenticated owner panel. No request bodies, tokens or URLs are logged."""
 import argparse
+import base64
 import contextlib
 import hashlib
 import hmac
@@ -25,6 +26,24 @@ from sync_service import git_snapshot, synchronize
 COOKIE = '__Host-policy-admin'
 FILES = ('private.json.age', 'devices.json.age', 'client-links.json.age')
 PLATFORMS = {'windows', 'macos', 'openclash', 'android', 'ios'}
+
+
+def totp(secret, step):
+    digest = hmac.new(base64.b32decode(secret), step.to_bytes(8, 'big'), 'sha1').digest()
+    offset = digest[-1] & 15
+    value = int.from_bytes(digest[offset:offset + 4], 'big') & 0x7fffffff
+    return f'{value % 1000000:06d}'
+
+
+def verify_factor(factor, code):
+    step = int(time.time()) // 30
+    if not re.fullmatch('[0-9]{6}', code):
+        return False
+    for candidate in (step, step - 1, step + 1):
+        if candidate > factor.get('last', -1) and hmac.compare_digest(totp(factor['secret'], candidate), code):
+            factor['last'] = candidate
+            return True
+    return False
 
 
 def password_hash(password, salt):
@@ -138,11 +157,11 @@ class Panel:
         self.operation_lock = threading.Lock()
         self.hash_slots = threading.BoundedSemaphore(2)
 
-    def login(self, username, password, client):
+    def login(self, username, password, client, code=''):
         with self.auth_lock:
-            return self._login(username, password, client)
+            return self._login(username, password, client, code)
 
-    def _login(self, username, password, client):
+    def _login(self, username, password, client, code=''):
         now = time.monotonic()
         with self.session_lock:
             self.failures = {k: [t for t in v if now - t < 900] for k, v in self.failures.items() if v and now - v[-1] < 900}
@@ -156,6 +175,16 @@ class Panel:
             valid = valid and hmac.compare_digest(username.encode(), credentials['username'].encode())
         finally:
             self.hash_slots.release()
+        if valid and credentials.get('totp'):
+            factor = credentials['totp']
+            valid = verify_factor(factor, code)
+            if not valid and hmac.compare_digest(hashlib.sha256(code.encode()).hexdigest(), factor['recovery']):
+                credentials.pop('totp')
+                with self.session_lock:
+                    self.sessions.clear()
+                valid = True
+            if valid:
+                atomic_write(Path(self.config['credentials']), json.dumps(credentials).encode())
         if not valid:
             with self.session_lock:
                 self.failures.setdefault(client, []).append(now)
@@ -196,11 +225,50 @@ class Panel:
                 raise ValueError('新密码需要与当前密码不同')
             replacement = new_credentials(password)
             replacement['username'] = credentials['username']
+            if 'totp' in credentials:
+                replacement['totp'] = credentials['totp']
             atomic_write(path, json.dumps(replacement).encode())
             with self.session_lock:
                 self.sessions.clear()
                 self.failures.clear()
         return {'ok': True, 'reauthenticate': True}
+
+    def factor_change(self, session, data):
+        action = data.get('action')
+        path = Path(self.config['credentials'])
+        with self.auth_lock, self.session_lock:
+            live = self.sessions.get(session['digest'])
+            now = time.monotonic()
+            if not live or live['expires'] <= now:
+                raise ValueError()
+            attempts = [t for t in live.get('factor_attempts', []) if now - t < 900]
+            if len(attempts) >= 5:
+                raise ValueError()
+            live['factor_attempts'] = attempts + [now]
+            cred = json.loads(path.read_bytes())
+            password = str(data.get('password', ''))
+            code = str(data.get('code', '')).strip()
+            if action in ('start', 'disable'):
+                if not hmac.compare_digest(password_hash(password, cred['salt']), cred['hash']):
+                    raise ValueError()
+            if action == 'start' and not cred.get('totp'):
+                secret = base64.b32encode(secrets.token_bytes(20)).decode()
+                recovery = secrets.token_hex(16)
+                live['pending'] = dict(secret=secret, until=now + 300,
+                                       recovery=hashlib.sha256(recovery.encode()).hexdigest())
+                return {'recovery': recovery}
+            if action == 'confirm' and not cred.get('totp'):
+                pending = live.get('pending')
+                if not pending or pending['until'] <= now or not verify_factor(pending, code):
+                    raise ValueError()
+                cred['totp'] = {k: pending[k] for k in ('secret', 'recovery', 'last')}
+            elif action == 'disable' and cred.get('totp') and verify_factor(cred['totp'], code):
+                cred.pop('totp')
+            else:
+                raise ValueError()
+            atomic_write(path, json.dumps(cred).encode())
+            self.sessions.clear()
+            return {'ok': True}
 
     def session(self, cookie):
         try:
@@ -215,7 +283,7 @@ class Panel:
             if not value or value['expires'] <= time.monotonic():
                 self.sessions.pop(digest, None)
                 return None
-            return dict(value, digest=digest)
+            return {'digest': digest, 'csrf': value['csrf'], 'expires': value['expires']}
 
     def qr_device(self, session, device_id):
         # State was already fetched for this logged-in page. QR rendering must
@@ -261,7 +329,7 @@ class Panel:
             revision, objects, _ = self.store.snapshot()
             devices = validate_devices(objects['devices.json.age']['devices'])
             links = objects['client-links.json.age']
-            base = self.config['base_url']
+            base = self.config.get('subscription_url') or self.config['base_url']
             backup = self.config.get('replica_url')
             rows = []
             for device in devices:
@@ -316,7 +384,7 @@ class Panel:
                         revoked = resp.status == 204
                 except Exception:
                     revoked = False
-            return {'ok': True, 'replica_revoked': revoked, 'id': device_id, 'url': self.config['base_url'] + links['url_paths'][device_id],
+            return {'ok': True, 'replica_revoked': revoked, 'id': device_id, 'url': (self.config.get('subscription_url') or self.config['base_url']) + links['url_paths'][device_id],
                     'revision': commit, 'old_url_revoked': operation == 'rotate'}
 
     def update_airport(self, data):
@@ -409,11 +477,22 @@ def handler(panel):
                 if path == '/admin/api/state':
                     value = panel.state()
                     value['csrf'] = session['csrf']
+                    value['totp_enabled'] = bool(json.loads(Path(panel.config['credentials']).read_bytes()).get('totp'))
                     with panel.session_lock:
                         live = panel.sessions.get(session['digest'])
                         if live is not None:
                             live['devices'] = {d['id']: dict(d) for d in value['devices']}
                     self.send(200, value)
+                elif path == '/admin/api/factor-qr':
+                    with panel.session_lock:
+                        pending = panel.sessions.get(session['digest'], {}).get('pending')
+                        if not pending or pending['until'] <= time.monotonic():
+                            raise ValueError()
+                        uri = 'otpauth://totp/ProxyPolicy:admin?issuer=ProxyPolicy&secret=' + pending['secret']
+                    import qrcode
+                    import qrcode.image.svg
+                    image = qrcode.make(uri, image_factory=qrcode.image.svg.SvgPathFillImage)
+                    self.send(200, image.to_string(), 'image/svg+xml')
                 elif path == '/admin/api/qr':
                     device_id = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).get('id', [''])[0]
                     device = panel.qr_device(session, device_id)
@@ -452,12 +531,12 @@ def handler(panel):
                         raise ValueError()
                     # Caddy supplies this header; the app is bound to loopback only.
                     client = self.headers.get('X-Forwarded-For', self.client_address[0]).split(',')[-1].strip()
-                    result, status = panel.login(username, password, client)
+                    result, status = panel.login(username, password, client, str(data.get('code', '')).strip())
                     if result:
                         token, csrf = result
                         self.send(200, {'ok': True, 'csrf': csrf}, cookie=f'{COOKIE}={token}; Path=/; Max-Age=3600; Secure; HttpOnly; SameSite=Strict')
                     else:
-                        self.send(status, {'error': '登录尝试过多，请稍后再试' if status == 429 else '账号或密码错误'})
+                        self.send(status, {'error': '登录尝试过多，请稍后再试' if status == 429 else '账号、密码或动态口令错误'})
                     return
                 session = panel.session(self.headers.get('Cookie'))
                 if not session:
@@ -470,6 +549,11 @@ def handler(panel):
                     with panel.session_lock:
                         panel.sessions.pop(session['digest'], None)
                     self.send(200, {'ok': True}, cookie=f'{COOKIE}=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Strict')
+                elif path == '/admin/api/factor':
+                    try:
+                        self.send(200, panel.factor_change(session, data))
+                    except ValueError:
+                        self.send(400, {'error': '请检查密码、动态口令和二维码有效期。连续失败 5 次后请等待 15 分钟。'})
                 elif path == '/admin/api/rotate':
                     if data.get('confirm') != 'REVOKE_OLD_URL':
                         raise ValueError()

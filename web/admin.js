@@ -27,12 +27,12 @@ function clientPicker(device){
 }
 
 function notice(message,error=false){const target=el('login').hidden?el('notice'):el('login-notice');for(const id of ['notice','login-notice'])el(id).textContent='';target.textContent=message;target.classList.toggle('error',error);document.querySelectorAll('.dialog-notice').forEach(n=>n.remove());const dialog=document.querySelector('dialog[open]');if(dialog&&message){el('notice').textContent='';const n=document.createElement('p');n.className='dialog-notice'+(error?' error':'');n.setAttribute('role','status');n.textContent=message;dialog.append(n);}}
-function loginView(){csrf='';el('notice').textContent='';document.querySelectorAll('dialog[open]').forEach(d=>d.close());el('login').hidden=false;el('panel').hidden=true;el('logout').hidden=true;el('devices').replaceChildren();el('qr-image').removeAttribute('src');qrDevice=null;el('password-form').reset();el('password-form').querySelectorAll('input[name]').forEach(i=>i.type='password');el('airport-form').reset();}
+function loginView(){factorReset();csrf='';el('notice').textContent='';document.querySelectorAll('dialog[open]').forEach(d=>d.close());el('login').hidden=false;el('panel').hidden=true;el('logout').hidden=true;el('devices').replaceChildren();el('qr-image').removeAttribute('src');qrDevice=null;el('password-form').reset();el('password-form').querySelectorAll('input[name]').forEach(i=>i.type='password');el('airport-form').reset();}
 async function api(path,data){const response=await fetch('/admin/api/'+path,{method:data?'POST':'GET',credentials:'same-origin',cache:'no-store',headers:data?{'Content-Type':'application/json','X-CSRF-Token':csrf}:{},body:data?JSON.stringify(data):undefined});const result=await response.json();if(response.status===401){if(path==='login')throw new Error(result.error||'账号或密码错误');loginView();const error=new Error('请登录后继续管理订阅。');error.unauthorized=true;throw error;}if(!response.ok)throw new Error(result.error||'操作未完成，请稍后重试');return result;}
 async function task(action,options={}){if(busy)return;busy=true;const loginButton=el('login-submit');if(options.login||options.initial){loginButton.textContent=options.initial?'正在连接…':'正在登录…';loginButton.classList.add('loading');el('login-form').setAttribute('aria-busy','true');}document.querySelectorAll('button:not([data-tab]):not([data-close])').forEach(b=>b.disabled=true);el('panel').setAttribute('aria-busy','true');try{await action();}catch(error){notice(options.initial&&error.unauthorized?'':error.message,!error.unauthorized);}finally{busy=false;document.querySelectorAll('button').forEach(b=>b.disabled=false);el('panel').removeAttribute('aria-busy');loginButton.textContent='登录订阅中心 →';loginButton.classList.remove('loading');el('login-form').removeAttribute('aria-busy');}}
 function time(value,dateOnly=false){return value?new Date(value).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit',...(dateOnly?{}:{hour:'2-digit',minute:'2-digit'}),hour12:false}):'暂无数据';}
 function gib(value){return value==null?'—':(value/1073741824).toFixed(1);}
-function tab(id){document.querySelectorAll('.view').forEach(v=>v.hidden=v.id!==id);document.querySelectorAll('[data-tab]').forEach(b=>{b.classList.toggle('active',b.dataset.tab===id);if(b.dataset.tab===id)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});}
+function tab(id){if(id!=='security-view')factorReset();document.querySelectorAll('.view').forEach(v=>v.hidden=v.id!==id);document.querySelectorAll('[data-tab]').forEach(b=>{b.classList.toggle('active',b.dataset.tab===id);if(b.dataset.tab===id)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});}
 function button(text,callback,kind){const b=document.createElement('button');b.type='button';b.textContent=text;if(kind)b.className=kind;b.onclick=callback;return b;}
 function confirmAction(title,message,accept='确认操作'){return new Promise(resolve=>{const dialog=el('confirm-dialog');el('confirm-title').textContent=title;el('confirm-message').textContent=message;el('confirm-accept').textContent=accept;el('confirm-accept').onclick=()=>dialog.close('yes');el('confirm-cancel').onclick=()=>dialog.close('no');dialog.onclose=()=>resolve(dialog.returnValue==='yes');dialog.returnValue='';dialog.showModal();el('confirm-cancel').focus();});}
 async function copy(device){try{await navigator.clipboard.writeText(device.url);notice('已复制“'+(names[device.id]||device.label)+'”的订阅地址，可粘贴到客户端。');}catch{notice('浏览器未允许复制，请展开地址后手动复制。',true);}}
@@ -64,7 +64,50 @@ async function probeReplica(){
  }catch{el('backup-health').textContent='暂时无法检测';}
 }
 el('probe').onclick=probeReplica;
+let factorEnabled=false, factorTimer;
+function factorReset(){
+ clearTimeout(factorTimer);
+ el('factor-form').reset();
+ el('recovery').textContent='';
+ el('factor-image').removeAttribute('src');
+ el('factor-bind').hidden=true;
+ el('factor-cancel').hidden=true;
+ el('factor-password-label').hidden=false;
+ el('factor-form').elements.password.required=true;
+ el('factor-form').elements.saved.required=false;
+ el('factor-code-label').hidden=!factorEnabled;
+ el('factor-form').elements.code.required=factorEnabled;
+ el('factor-status').textContent=factorEnabled?'已启用':'未启用';
+ el('factor-submit').textContent=factorEnabled?'关闭两步验证':'开始绑定';
+ el('factor-note').textContent=factorEnabled?'登录时需要验证器的动态口令。关闭需验证密码和当前口令。':'使用手机身份验证器扫码绑定，仅保护管理页登录，不影响订阅。';
+}
+el('factor-cancel').onclick=factorReset;
+el('factor-form').onsubmit=async event=>{
+ event.preventDefault();
+ const form=event.target;
+ const action=factorEnabled?'disable':el('factor-bind').hidden?'start':'confirm';
+ if(action==='disable'&&!await confirmAction('关闭两步验证？','下次登录仅需密码。','确认关闭'))return;
+ task(async()=>{
+  const {password,code}=Object.fromEntries(new FormData(form));
+  const data={action,password,code};
+  form.elements.password.value='';form.elements.code.value='';
+  const result=await api('factor',data);
+  if(action==='start'){
+   el('factor-bind').hidden=false;el('factor-cancel').hidden=false;
+   el('factor-password-label').hidden=true;form.elements.password.required=false;
+   el('factor-image').src='/admin/api/factor-qr';
+   el('recovery').textContent=result.recovery;
+   el('factor-code-label').hidden=false;form.elements.code.required=true;
+   form.elements.saved.required=true;el('factor-submit').textContent='验证并启用';
+   factorTimer=setTimeout(factorReset,300000);
+   notice('请扫码并保存恢复码，再输入动态口令。');
+  }else{
+   loginView();notice(action==='confirm'?'已启用。请等下一组口令再登录。':'已关闭两步验证，请重新登录。');
+  }
+ });
+};
 function renderSettings(state){
+ factorEnabled=state.totp_enabled;factorReset();
  const sources=state.sources;
  const select=el('source');
  select.replaceChildren(...sources.map(s=>new Option((s.standby?'备用机场':'主机场')+' · '+s.id,s.id)));
@@ -72,18 +115,20 @@ function renderSettings(state){
   const s=sources.find(x=>x.id===select.value);
   if(!s)return;
   el('mode').value=s.mode;modeNote();
-  el('source-info').textContent='已保存 '+s.count+' 个节点 · '+(s.imported_at?time(s.imported_at):'历史导入');
+  el('current-mode').textContent='当前模式 · '+(s.mode==='manual'?'手动导入':'自动订阅');
+  el('source-info').textContent='已保存 '+s.count+' 个节点 · '+(s.mode==='manual'?'仅手动刷新节点':'每小时尝试更新');
+  el('current-time').textContent='上次导入 · '+(s.imported_at?time(s.imported_at):'历史快照，时间未知')+(s.standby?'':' ｜ 用量快照 · '+time(state.usage_observed_at));
  };
  select.onchange();
  el('rule-info').textContent='当前版本 '+state.policy+' · '+syncDetail(state.last_sync);
  el('main-health').textContent=state.last_sync.ok?'同步成功':'请检查同步';
- el('main-info').textContent='规则 '+state.policy+' · '+time(state.generated_at);
+ el('main-info').textContent='订阅端口 '+(new URL(state.devices[0].url).port||'443')+' · 规则 '+state.policy+' · '+time(state.generated_at);
  el('probe').hidden=!state.replica;
  if(state.replica)probeReplica();else el('backup-health').textContent='尚未配置';
 }
 async function load(){const state=await api('state');csrf=state.csrf;el('login').hidden=true;el('panel').hidden=false;el('logout').hidden=false;const hasQuota=state.total_bytes>0&&state.remaining_bytes!=null;const percent=hasQuota?Math.min(100,Math.max(0,state.remaining_bytes/state.total_bytes*100)):null;el('quota-number').replaceChildren(document.createTextNode(gib(state.remaining_bytes)));const unit=document.createElement('small');unit.textContent=' / '+gib(state.total_bytes)+' GiB';el('quota-number').append(unit);el('quota-percent').textContent=hasQuota?percent.toFixed(1)+'% 剩余':'机场未提供';el('quota-progress').value=percent||0;el('quota-progress').hidden=!hasQuota;el('quota-detail').textContent='用量快照 · '+time(state.usage_observed_at);el('expiry').textContent=state.expiry_unix?time(state.expiry_unix*1000,true):'机场未提供';el('sync-state').textContent=state.last_sync.ok===true?'已同步':state.last_sync.ok===false?'需要检查':'等待首次同步';el('sync-dot').classList.toggle('ok',state.last_sync.ok===true);el('sync-time').textContent=syncDetail(state.last_sync);el('device-count').textContent=state.devices.length;el('devices').replaceChildren(...state.devices.map(renderDevice));el('source-time').textContent='机场数据获取时间：'+time(state.usage_observed_at)+'（北京时间）';renderSettings(state);el('release-info').textContent='当前发布版本：'+state.release;return state;}
 document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>tab(b.dataset.tab));document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>el(b.dataset.close).close());el('qr-dialog').addEventListener('close',()=>{el('qr-image').removeAttribute('src');qrDevice=null;});el('qr-image').onload=()=>{el('qr-image').hidden=false;el('qr-status').textContent='二维码仅在本服务生成，请勿公开分享。';};el('qr-image').onerror=()=>{el('qr-image').hidden=true;el('qr-status').textContent='二维码暂时无法加载，请刷新页面后重试，或复制最新地址导入。';};el('qr-copy').onclick=()=>qrDevice&&copy(qrDevice);el('add-open').onclick=()=>el('add-dialog').showModal();
-el('login-form').onsubmit=event=>{event.preventDefault();task(async()=>{const form=new FormData(event.target);notice('');const result=await api('login',Object.fromEntries(form));csrf=result.csrf;event.target.elements.password.value='';tab('devices-view');await load();notice('');},{login:true});};
+el('login-form').onsubmit=event=>{event.preventDefault();task(async()=>{const form=new FormData(event.target);notice('');const result=await api('login',Object.fromEntries(form));csrf=result.csrf;event.target.elements.password.value='';event.target.elements.code.value='';tab('devices-view');await load();notice('');},{login:true});};
 el('refresh').onclick=()=>task(async()=>{notice('正在读取最新记录…');await load();notice('页面数据已更新。');});
 el('sync').onclick=()=>task(async()=>{notice('正在同步规则并校验配置，通常需要十几秒…');await api('sync',{});await load();notice('同步成功。各设备刷新订阅后即可获取新版配置。');});
 el('add-form').onsubmit=event=>{event.preventDefault();task(async()=>{notice('正在为设备创建独立地址…');await api('add',Object.fromEntries(new FormData(event.target)));event.target.reset();el('add-dialog').close();await load();notice('设备已添加，现在可以复制地址或扫码导入。');});};

@@ -44,6 +44,32 @@ class FakeStore:
 
 
 class AdminTests(unittest.TestCase):
+    def test_totp_vector_binding_replay_and_recovery(self):
+        import base64
+        test_secret = base64.b32encode(bytes(range(49, 58)) + b'0' + bytes(range(49, 58)) + b'0').decode()
+        self.assertEqual(a.totp(test_secret, 1), '287082')
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'credentials.json'
+            pw = demo_pass()
+            path.write_text(json.dumps(a.new_credentials(pw)))
+            panel = a.Panel(dict(credentials=str(path)), FakeStore(secrets.token_urlsafe(32)))
+            with patch.object(a.time, 'time', return_value=3000):
+                session, _ = panel.login('admin', pw, 'local')
+                cookie = a.COOKIE + '=' + session[0]
+                current = panel.session(cookie)
+                result = panel.factor_change(current, dict(action='start', password=pw))
+                self.assertNotIn('totp', json.loads(path.read_bytes()))
+                secret = panel.sessions[current['digest']]['pending']['secret']
+                self.assertNotIn('pending', panel.session(cookie))
+                code = a.totp(secret, 100)
+                panel.factor_change(current, dict(action='confirm', code=code))
+                self.assertIsNone(panel.session(cookie))
+                self.assertEqual(panel.login('admin', pw, 'local')[1], 401)
+                self.assertEqual(panel.login('admin', pw, 'local', code)[1], 401)
+                self.assertEqual(panel.login('admin', pw, 'local', a.totp(secret, 101))[1], 200)
+                self.assertEqual(panel.login('admin', pw, 'local', result['recovery'])[1], 200)
+                self.assertNotIn('totp', json.loads(path.read_bytes()))
+
     def test_manual_import_strips_url_and_validates_before_commit(self):
         from unittest.mock import patch
         import admin_service as admin

@@ -22,3 +22,10 @@
 #airport-form .fine{margin:0 0 12px}
 #servers-view .technical{margin-top:18px}
 .tabs{overflow-x:auto;white-space:nowrap}
+
+#source-summary{background:#eff8f5;border-radius:12px;padding:16px;margin:4px 0 16px}
+#current-mode{color:#006b60}
+#source-summary .fine{margin:5px 0 0}
+.factor-card{margin-bottom:20px}
+#factor-image{display:block;width:min(240px,100%);height:auto;margin:15px auto}
+#recovery{display:block;background:#eff3f5;padding:12px;overflow-wrap:anywhere;user-select:all}
