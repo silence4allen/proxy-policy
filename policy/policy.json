@@ -701,5 +701,5 @@
     "GEOIP,CN,DIRECT,no-resolve",
     "MATCH,🌐 节点选择"
   ],
-  "version": "2026.12.15.1"
+  "version": "2026.12.15.2"
 }

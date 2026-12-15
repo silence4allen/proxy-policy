@@ -354,7 +354,8 @@ class Panel:
             sources = objects['private.json.age']['sources']
             names = self.config.get('source_names', {})
             return {'sources': [{'id': s['id'], 'name': names.get(s['id']) or s['id'],
-                                 'standby': bool(s.get('standby')),
+                                 'standby': bool(s.get('standby') or s.get('self_hosted')),
+                                 'self_hosted': bool(s.get('self_hosted')),
                                  'mode': s.get('mode', 'auto' if s.get('subscription') else 'manual'),
                                  'count': len(usable_nodes(s.get('proxies', []))),
                                  'imported_at': s.get('imported_at')} for s in sources],

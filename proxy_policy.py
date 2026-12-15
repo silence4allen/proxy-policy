@@ -143,6 +143,7 @@ def build(private, platform, policy=None, *, ai_status=None):
     groups = policy['proxy-groups']
     reserved = BUILTINS | {g['name'] for g in groups}
     nodes, indexed, seen, ids = [], [], set(), set()
+    hosted = []
     valid_until = {}
     today = dt.date.today()
     for source in private['sources']:
@@ -179,7 +180,17 @@ def build(private, platform, policy=None, *, ai_status=None):
                     valid_until[name] = max(expiry, valid_until.get(name, expiry))
             node['name'] = name
             nodes.append(node)
+            if source.get('self_hosted'):
+                hosted.append(name)
+                continue
             indexed.append((name, code, bool(source.get('standby')), verified))
+    if hosted:
+        main = next(g for g in groups if g['name'] == '🌐 节点选择')
+        label = '🖥️ 自建线路'
+        if label in reserved:
+            raise ValueError('Reserved self-hosted group name')
+        main['proxies'].append(label)
+        groups.append(dict(name=label, type='select', proxies=hosted))
     verified_by_region = {}
     for name, code, standby, verified in indexed:
         if verified and not standby:

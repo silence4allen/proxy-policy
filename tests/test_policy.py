@@ -108,6 +108,15 @@ class PolicyTests(unittest.TestCase):
         self.assertEqual(group(cfg, '🛟 备用机场')['proxies'], ['extra::TW backup'])
         self.assertEqual(len(cfg['proxies']), 2)
 
+    def test_self_hosted_is_optional_and_manual_only(self):
+        v = private([node('France', 'fr.invalid')])
+        base = p.build(v, 'android')
+        v['sources'].append(dict(id='own', self_hosted=True, proxies=[node('SG', 'sg.invalid')]))
+        cfg = p.build(v, 'android')
+        self.assertEqual(group(cfg, '🖥️ 自建线路')['proxies'], ['own::SG'])
+        group(base, '🌐 节点选择')['proxies'].append('🖥️ 自建线路')
+        self.assertEqual(cfg['proxy-groups'][:-1], base['proxy-groups'])
+
     def test_route_consolidation(self):
         rules = p.build(private([]), 'android')['rules']
         self.assertEqual(rules[-1], 'MATCH,🌐 节点选择')

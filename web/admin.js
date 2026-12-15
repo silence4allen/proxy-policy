@@ -111,7 +111,7 @@ function renderSettings(state){
  const sources=state.sources;
  const select=el('source');
  const previous=select.value;
- select.replaceChildren(...sources.map(s=>new Option((s.name||s.id)+' · '+(s.standby?'备用机场':'主机场'),s.id)));
+ select.replaceChildren(...sources.map(s=>new Option((s.name||s.id)+' · '+(s.self_hosted?'自建线路':s.standby?'备用机场':'主机场'),s.id)));
  if(sources.some(s=>s.id===previous))select.value=previous;
  const primary=sources.find(s=>!s.standby);
  if(primary)el('quota-detail').textContent=(primary.name||primary.id)+' · 用量快照 '+time(state.usage_observed_at);
