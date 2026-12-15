@@ -100,6 +100,21 @@ class AdminTests(unittest.TestCase):
                 panel.update_airport(dict(data, mode='auto'))
                 self.assertEqual(store.objects['private.json.age']['sources'][0]['subscription'], data['url'])
 
+    def test_source_names_keep_stable_ids(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            runtime = Path(tmp) / 'runtime'
+            runtime.mkdir()
+            (runtime / 'stable.json').write_text(json.dumps(dict(release='demo')))
+            store = FakeStore(secrets.token_urlsafe(32))
+            store.objects['private.json.age']['sources'].append(dict(id='extra', standby=True))
+            cfg = dict(state=tmp, base_url='https://example.invalid', source_names={'primary': '示例机场'})
+            panel = a.Panel(cfg, store)
+            panel.transaction = contextlib.nullcontext
+            rows = panel.state()['sources']
+            self.assertEqual([(r['id'], r['name']) for r in rows],
+                             [('primary', '示例机场'), ('extra', 'extra')])
+            self.assertNotIn('subscription', rows[0])
+
     def test_rotation_and_new_device_are_distinct(self):
         token = secrets.token_urlsafe(32)
         store = FakeStore(token)

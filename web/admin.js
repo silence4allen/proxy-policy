@@ -110,12 +110,17 @@ function renderSettings(state){
  factorEnabled=state.totp_enabled;factorReset();
  const sources=state.sources;
  const select=el('source');
- select.replaceChildren(...sources.map(s=>new Option((s.standby?'备用机场':'主机场')+' · '+s.id,s.id)));
+ const previous=select.value;
+ select.replaceChildren(...sources.map(s=>new Option((s.name||s.id)+' · '+(s.standby?'备用机场':'主机场'),s.id)));
+ if(sources.some(s=>s.id===previous))select.value=previous;
+ const primary=sources.find(s=>!s.standby);
+ if(primary)el('quota-detail').textContent=(primary.name||primary.id)+' · 用量快照 '+time(state.usage_observed_at);
  select.onchange=()=>{
   const s=sources.find(x=>x.id===select.value);
   if(!s)return;
+  el('airport-form').elements.url.value='';
   el('mode').value=s.mode;modeNote();
-  el('current-mode').textContent='当前模式 · '+(s.mode==='manual'?'手动导入':'自动订阅');
+  el('current-mode').textContent=(s.name||s.id)+' · '+(s.mode==='manual'?'手动导入':'自动订阅');
   el('source-info').textContent='已保存 '+s.count+' 个节点 · '+(s.mode==='manual'?'仅手动刷新节点':'每小时尝试更新');
   el('current-time').textContent='上次导入 · '+(s.imported_at?time(s.imported_at):'历史快照，时间未知')+(s.standby?'':' ｜ 用量快照 · '+time(state.usage_observed_at));
  };
@@ -171,7 +176,8 @@ el('airport-form').onsubmit=async event=>{
  const form=event.target;
  const data=Object.fromEntries(new FormData(form));
  data.url=data.url.trim();
- if(!await confirmAction('更新所选机场？','下载并校验节点后更新，设备地址保持不变。','确认更新'))return;
+ const target=el('source').selectedOptions[0].textContent;
+ if(!await confirmAction('更新“'+target+'”？','只替换该来源的节点，设备地址保持不变。','确认更新'))return;
  task(async()=>{
   notice('正在导入并验证各平台配置…');
   form.elements.url.value='';

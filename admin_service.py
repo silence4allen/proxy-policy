@@ -352,7 +352,9 @@ class Panel:
             except (OSError, ValueError):
                 sync = {}
             sources = objects['private.json.age']['sources']
-            return {'sources': [{'id': s['id'], 'standby': bool(s.get('standby')),
+            names = self.config.get('source_names', {})
+            return {'sources': [{'id': s['id'], 'name': names.get(s['id']) or s['id'],
+                                 'standby': bool(s.get('standby')),
                                  'mode': s.get('mode', 'auto' if s.get('subscription') else 'manual'),
                                  'count': len(usable_nodes(s.get('proxies', []))),
                                  'imported_at': s.get('imported_at')} for s in sources],
